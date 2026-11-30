@@ -16,9 +16,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.net.URI;
-import java.util.Optional;
+import java.util.List;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,8 +55,6 @@ class CustomAttributeProfileServiceTest {
         final CustomAttribute first = Generator.generateCustomAttribute();
         final CustomAttribute second = Generator.generateCustomAttribute();
 
-        when(dataService.findCustomAttribute(any())).thenReturn(Optional.empty());
-
         sut.importProfile(profileOf(first, second));
 
         verify(dataService).persistCustomAttribute(first);
@@ -70,8 +69,7 @@ class CustomAttributeProfileServiceTest {
         updated.setLabel(MultilingualString.create("Updated attribute", Environment.LANGUAGE));
         final CustomAttribute added = Generator.generateCustomAttribute();
 
-        when(dataService.findCustomAttribute(existing.getUri())).thenReturn(Optional.of(existing));
-        when(dataService.findCustomAttribute(added.getUri())).thenReturn(Optional.empty());
+        when(dataService.findAllCustomAttributes()).thenReturn(List.of(existing));
 
         sut.importProfile(profileOf(added, updated));
 
@@ -88,7 +86,7 @@ class CustomAttributeProfileServiceTest {
         imported.setDomain(URI.create(SKOS.CONCEPT_SCHEME));
 
         assertNotEquals(existing.getDomain(), imported.getDomain());
-        when(dataService.findCustomAttribute(existing.getUri())).thenReturn(Optional.of(existing));
+        when(dataService.findAllCustomAttributes()).thenReturn(List.of(existing));
 
         final String message = assertThrows(
                         CustomAttributeConflictException.class, () -> sut.importProfile(profileOf(imported)))
@@ -105,7 +103,7 @@ class CustomAttributeProfileServiceTest {
         imported.setRange(URI.create(XSD.INT));
 
         assertNotEquals(existing.getRange(), imported.getRange());
-        when(dataService.findCustomAttribute(existing.getUri())).thenReturn(Optional.of(existing));
+        when(dataService.findAllCustomAttributes()).thenReturn(List.of(existing));
 
         final String message = assertThrows(
                         CustomAttributeConflictException.class, () -> sut.importProfile(profileOf(imported)))
@@ -146,5 +144,20 @@ class CustomAttributeProfileServiceTest {
         final CustomAttributesProfile profile = Generator.generateCustomAttributeProfile();
         profile.setCustomAttributes(Set.of(attributes));
         return profile;
+    }
+
+    @Test
+    void importProfileThrowsWhenCustomAttributeHasDuplicateLabel() {
+        final CustomAttribute existing = Generator.generateCustomAttribute();
+        existing.setLabel(MultilingualString.create("Existing label", Environment.LANGUAGE));
+        final CustomAttribute conflicting = Generator.generateCustomAttribute();
+        assertNotEquals(existing.getUri(), conflicting.getUri());
+        conflicting.setLabel(new MultilingualString(existing.getLabel()));
+        when(dataService.findAllCustomAttributes()).thenReturn(List.of(existing));
+
+        final CustomAttributeConflictException ex =
+                assertThrows(CustomAttributeConflictException.class, () -> sut.importProfile(profileOf(conflicting)));
+        assertEquals("error.customAttribute.conflict.label", ex.getMessageId());
+        verify(dataService, never()).persistCustomAttribute(any());
     }
 }

@@ -1,6 +1,7 @@
 package cz.cvut.kbss.termit.exception.importing;
 
 import cz.cvut.kbss.termit.exception.InvalidParameterException;
+import cz.cvut.kbss.termit.model.CustomAttribute;
 import cz.cvut.kbss.termit.util.Utils;
 
 import java.net.URI;
@@ -15,8 +16,16 @@ public class CustomAttributeConflictException extends InvalidParameterException 
                         + " with the same identifier exists with a different "
                         + property,
                 null,
-                "error.customAttribute.conflict",
+                "error.customAttribute.conflict.domainRange",
                 Map.of("property", property));
+    }
+
+    public CustomAttributeConflictException(CustomAttribute conflicting, String lang) {
+        super(
+                "A custom attribute with label " + conflicting.getLabel().get(lang) + " already exists.",
+                null,
+                "error.customAttribute.conflict.label",
+                Map.of("label", conflicting.getLabel().get(lang)));
     }
 
     private static String getUnmatchingProperty(boolean rangeMatches, boolean domainMatches) {

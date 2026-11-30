@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -48,11 +50,13 @@ public class CustomAttributeProfileService {
     @Transactional
     public void importProfile(CustomAttributesProfile profile) {
         Objects.requireNonNull(profile);
+        final List<CustomAttribute> existingCustomAtts = dataService.findAllCustomAttributes();
         profile.getCustomAttributes().forEach(attribute -> {
             LOG.debug("Importing custom attribute <{}>", attribute.getUri());
-            if (matchingExists(attribute)) {
+            if (matchingExists(attribute, existingCustomAtts)) {
                 dataService.updateCustomAttribute(attribute);
             } else {
+                verifyLabelUnique(attribute, existingCustomAtts);
                 dataService.persistCustomAttribute(attribute);
             }
         });
@@ -61,12 +65,13 @@ public class CustomAttributeProfileService {
                 profile.getCustomAttributes().size());
     }
 
-    private boolean matchingExists(CustomAttribute attribute) {
+    private boolean matchingExists(CustomAttribute attribute, List<CustomAttribute> existingCustomAtts) {
         Objects.requireNonNull(attribute.getUri(), "Custom Attribute must have an identifier!");
         Objects.requireNonNull(attribute.getRange(), "Custom Attribute must have a range!");
         Objects.requireNonNull(attribute.getDomain(), "Custom Attribute must have a domain!");
-        return dataService
-                .findCustomAttribute(attribute.getUri())
+        return existingCustomAtts.stream()
+                .filter(eca -> Objects.equals(eca.getUri(), attribute.getUri()))
+                .findAny()
                 .map(existing -> {
                     boolean domainMatches = attribute.getDomain().equals(existing.getDomain());
                     boolean rangeMatches = attribute.getRange().equals(existing.getRange());
@@ -76,5 +81,15 @@ public class CustomAttributeProfileService {
                     throw new CustomAttributeConflictException(rangeMatches, domainMatches, attribute.getUri());
                 })
                 .orElse(false);
+    }
+
+    private void verifyLabelUnique(CustomAttribute attribute, List<CustomAttribute> existingCustomAtts) {
+        existingCustomAtts.forEach(eca -> {
+            for (Map.Entry<String, String> e : attribute.getLabel().entrySet()) {
+                if (Objects.equals(eca.getLabel().get(e.getKey()), e.getValue())) {
+                    throw new CustomAttributeConflictException(attribute, e.getKey());
+                }
+            }
+        });
     }
 }
