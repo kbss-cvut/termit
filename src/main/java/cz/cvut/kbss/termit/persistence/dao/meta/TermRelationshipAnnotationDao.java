@@ -5,12 +5,13 @@ import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.jopa.vocabulary.RDF;
 import cz.cvut.kbss.jopa.vocabulary.SKOS;
 import cz.cvut.kbss.ontodriver.rdf4j.util.Rdf4jUtils;
-import cz.cvut.kbss.termit.dto.RdfStatement;
 import cz.cvut.kbss.termit.dto.TermInfo;
 import cz.cvut.kbss.termit.dto.meta.AnnotatedTermRelationship;
 import cz.cvut.kbss.termit.dto.meta.TermRelationshipAnnotation;
+import cz.cvut.kbss.termit.dto.rdf.RdfRelationship;
 import cz.cvut.kbss.termit.exception.TermRelationshipAnnotationException;
 import cz.cvut.kbss.termit.model.CustomAttribute;
+import cz.cvut.kbss.termit.model.RdfsResource;
 import cz.cvut.kbss.termit.model.Term;
 import cz.cvut.kbss.termit.persistence.context.VocabularyContextMapper;
 import cz.cvut.kbss.termit.persistence.dao.DataDao;
@@ -69,7 +70,7 @@ public class TermRelationshipAnnotationDao {
         final URI context = vocabularyContextMapper.getVocabularyContext(term.getVocabulary());
         return Stream.concat(
                         findAnnotationsForSubject(term, context).stream(),
-                        findAnnotationsForInverseSideOfSkosSymmetricProperties(term).stream())
+                        findAnnotationsForInverseSideOfSymmetricProperties(term).stream())
                 .toList();
     }
 
@@ -77,10 +78,10 @@ public class TermRelationshipAnnotationDao {
         final List<CustomAttribute> annotationProperties = dataDao.findAllCustomAttributes(
                 List.of(CustomAttributeSpecifications.hasDomain(URI.create(RDF.STATEMENT))));
         return (List<TermRelationshipAnnotation>) em.createNativeQuery("""
-                                                                    SELECT DISTINCT ?subject ?predicate ?object ?attribute ?value WHERE {
-                                                                    GRAPH ?g {
-                                                                    << ?subject ?predicate ?object >> ?attribute ?value . }
-                                                                    }""", "TermRelationshipAnnotation")
+                                                                               SELECT DISTINCT ?subject ?predicate ?object ?attribute ?value WHERE {
+                                                                               GRAPH ?g {
+                                                                               << ?subject ?predicate ?object >> ?attribute ?value . }
+                                                                               }""", "TermRelationshipAnnotation")
                 .setParameter("g", context)
                 .setParameter("subject", term)
                 .setParameter("attribute", annotationProperties)
@@ -94,21 +95,27 @@ public class TermRelationshipAnnotationDao {
      * @param term Term whose relationship annotations to retrieve
      * @return List of resolved annotations
      */
-    private List<TermRelationshipAnnotation> findAnnotationsForInverseSideOfSkosSymmetricProperties(Term term) {
+    private List<TermRelationshipAnnotation> findAnnotationsForInverseSideOfSymmetricProperties(Term term) {
         final List<CustomAttribute> annotationProperties = dataDao.findAllCustomAttributes(
                 List.of(CustomAttributeSpecifications.hasDomain(URI.create(RDF.STATEMENT))));
+        final List<CustomAttribute> symmetricProperties =
+                dataDao.findAllCustomAttributes(List.of(CustomAttributeSpecifications.isSymmetric()));
+        final List<URI> allSymmetricProperties = Stream.concat(
+                        SYMMETRIC_SKOS_PROPERTIES.stream(),
+                        symmetricProperties.stream().map(RdfsResource::getUri))
+                .toList();
         // Must use FILTER for ?attribute and ?predicate because setting the value directly results in VALUES clause
         // (which is there because ?subject is projected out of the query)
         // causing incorrect query results, because mismatch in the number of items in VALUES meant UNDEF was used.
         return (List<TermRelationshipAnnotation>) em.createNativeQuery("""
-                                                                    SELECT DISTINCT ?subject ?predicate ?object ?attribute ?value WHERE {
-                                                                    GRAPH ?g { << ?object ?predicate ?subject >> ?attribute ?value . }
-                                                                    FILTER (?attribute IN (?atts))
-                                                                    FILTER (?predicate IN (?symmetricSkosProps))
-                                                                    FILTER NOT EXISTS { ?object a ?termSnapshot . }
-                                                                    }""", "TermRelationshipAnnotation")
+                                                                               SELECT DISTINCT ?subject ?predicate ?object ?attribute ?value WHERE {
+                                                                               << ?object ?predicate ?subject >> ?attribute ?value .
+                                                                               FILTER (?attribute IN (?atts))
+                                                                               FILTER (?predicate IN (?symmetricSkosProps))
+                                                                               FILTER NOT EXISTS { ?object a ?termSnapshot . }
+                                                                               }""", "TermRelationshipAnnotation")
                 .setParameter("subject", term)
-                .setParameter("symmetricSkosProps", SYMMETRIC_SKOS_PROPERTIES)
+                .setParameter("symmetricSkosProps", allSymmetricProperties)
                 .setParameter("atts", annotationProperties)
                 .setParameter("termSnapshot", URI.create(Vocabulary.s_c_version_of_term))
                 .getResultStream()
@@ -124,7 +131,7 @@ public class TermRelationshipAnnotationDao {
      */
     public void updateTermRelationshipAnnotation(@Nonnull TermRelationshipAnnotation annotation) {
         Objects.requireNonNull(annotation);
-        final Pair<RdfStatement, URI> actualStatementAndContext =
+        final Pair<RdfRelationship, URI> actualStatementAndContext =
                 resolveActualContextAndStatement(annotation.getRelationship());
 
         removeExistingValues(actualStatementAndContext, annotation.getAttribute());
@@ -144,7 +151,7 @@ public class TermRelationshipAnnotationDao {
      * @param statement Statement to resolve
      * @return Actual asserted statement and its repository context
      */
-    private Pair<RdfStatement, URI> resolveActualContextAndStatement(RdfStatement statement) {
+    private Pair<RdfRelationship, URI> resolveActualContextAndStatement(RdfRelationship statement) {
         final List<Object> resultList = em.createNativeQuery("SELECT ?ss ?p ?oo ?g WHERE {" + "{"
                         + "GRAPH ?g {"
                         + "?s ?p ?o ."
@@ -175,7 +182,7 @@ public class TermRelationshipAnnotationDao {
         final Object[] resultRow = (Object[]) resultList.getFirst();
         assert resultRow.length == 4;
         return new Pair<>(
-                new RdfStatement((URI) resultRow[0], (URI) resultRow[1], (URI) resultRow[2]), (URI) resultRow[3]);
+                new RdfRelationship((URI) resultRow[0], (URI) resultRow[1], (URI) resultRow[2]), (URI) resultRow[3]);
     }
 
     /**
@@ -184,7 +191,7 @@ public class TermRelationshipAnnotationDao {
      * @param annotatedStatement Annotated term relationship statement
      * @param annotationProperty Annotation property
      */
-    private void removeExistingValues(Pair<RdfStatement, URI> annotatedStatement, URI annotationProperty) {
+    private void removeExistingValues(Pair<RdfRelationship, URI> annotatedStatement, URI annotationProperty) {
         LOG.trace("Remove existing values of annotation {} - {}", annotatedStatement, annotationProperty);
         final org.eclipse.rdf4j.repository.Repository repo = em.unwrap(org.eclipse.rdf4j.repository.Repository.class);
         try (final RepositoryConnection conn = repo.getConnection()) {
@@ -216,7 +223,7 @@ public class TermRelationshipAnnotationDao {
      * @param values Values of the annotation
      * @param context Target repository context
      */
-    private void insertAnnotations(RdfStatement subject, URI property, Set<Object> values, URI context) {
+    private void insertAnnotations(RdfRelationship subject, URI property, Set<Object> values, URI context) {
         final org.eclipse.rdf4j.repository.Repository repo = em.unwrap(org.eclipse.rdf4j.repository.Repository.class);
         final ValueFactory vf = repo.getValueFactory();
         final IRI annProperty = vf.createIRI(property.toString());

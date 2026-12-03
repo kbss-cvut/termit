@@ -30,7 +30,11 @@ import cz.cvut.kbss.jopa.model.query.criteria.Root;
 import cz.cvut.kbss.jopa.vocabulary.DC;
 import cz.cvut.kbss.jopa.vocabulary.RDF;
 import cz.cvut.kbss.jopa.vocabulary.RDFS;
+import cz.cvut.kbss.jopa.vocabulary.SKOS;
 import cz.cvut.kbss.ontodriver.rdf4j.util.Rdf4jUtils;
+import cz.cvut.kbss.termit.dto.rdf.Iri;
+import cz.cvut.kbss.termit.dto.rdf.RdfResource;
+import cz.cvut.kbss.termit.dto.rdf.RdfTriple;
 import cz.cvut.kbss.termit.exception.PersistenceException;
 import cz.cvut.kbss.termit.model.CustomAttribute;
 import cz.cvut.kbss.termit.model.CustomAttribute_;
@@ -47,7 +51,7 @@ import cz.cvut.kbss.termit.util.Vocabulary;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Resource;
-import org.eclipse.rdf4j.model.Statement;
+import org.eclipse.rdf4j.model.Triple;
 import org.eclipse.rdf4j.model.Value;
 import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.util.Values;
@@ -172,6 +176,7 @@ public class DataDao {
         final CriteriaQuery<CustomAttribute> query = cb.createQuery(CustomAttribute.class);
         final Root<CustomAttribute> root = query.from(CustomAttribute.class);
         query.select(root)
+                .distinct()
                 .where(specifications.stream()
                         .map(s -> s.toPredicate(root, query, cb))
                         .toList())
@@ -278,9 +283,13 @@ public class DataDao {
         }
 
         TypedQuery<String> query = em.createNativeQuery(
-                        "SELECT DISTINCT ?strippedLabel WHERE {" + "{?x ?hasLabel ?label .}"
+                        "SELECT DISTINCT ?strippedLabel WHERE {"
+                                + "{ ?x ?hasLabel ?rdfsLabel . FILTER NOT EXISTS { ?x ?hasPrefLabel ?prefLabel . } }"
                                 + "UNION"
-                                + "{?x ?hasTitle ?label .}"
+                                + "{ ?x ?hasTitle ?dcTitle . }"
+                                + "UNION"
+                                + "{ ?x ?hasPrefLabel ?prefLabel . }"
+                                + "BIND (COALESCE(?prefLabel, ?dcTitle, ?rdfsLabel) as ?label)"
                                 + "BIND (str(?label) as ?strippedLabel )."
                                 + languageOptionalPattern
                                 + "BIND (?instanceLanguageVal as ?instanceLanguage) ."
@@ -294,6 +303,7 @@ public class DataDao {
                         String.class)
                 .setParameter("x", id)
                 .setParameter("hasLabel", RDFS_LABEL)
+                .setParameter("hasPrefLabel", URI.create(SKOS.PREF_LABEL))
                 .setParameter("hasTitle", URI.create(DC.Terms.TITLE))
                 .setParameter("instanceLanguageVal", config.getLanguage());
         if (languageSpecified) {
@@ -408,7 +418,7 @@ public class DataDao {
         }
     }
 
-    private List<Statement> findCustomAttributeUsage(
+    private static List<RdfTriple> findCustomAttributeUsage(
             RepositoryConnection con, IRI predicate, long offset, int resultLimit) {
         final TupleQuery pageQuery = con.prepareTupleQuery(
                 "SELECT ?subject ?attribute ?object ?context " + CUSTOM_ATTRIBUTE_USAGE_WHERE_CLAUSE
@@ -419,22 +429,35 @@ public class DataDao {
         bindCustomAttributeUsageQueryParameters(pageQuery, predicate);
         pageQuery.setIncludeInferred(false);
 
-        final List<Statement> statements = new ArrayList<>(resultLimit);
+        final List<RdfTriple> result = new ArrayList<>(resultLimit);
 
-        try (TupleQueryResult result = pageQuery.evaluate()) {
-            while (result.hasNext()) {
-                final BindingSet bindings = result.next();
+        try (TupleQueryResult queryResult = pageQuery.evaluate()) {
+            while (queryResult.hasNext()) {
+                final BindingSet bindings = queryResult.next();
 
                 final Resource subject = (Resource) bindings.getValue("subject");
                 final IRI statementPredicate = (IRI) bindings.getValue("attribute");
                 final Value object = bindings.getValue("object");
-                final Resource context = (Resource) bindings.getValue("context");
+                final IRI context = (IRI) bindings.getValue("context");
 
-                statements.add(Values.getValueFactory().createStatement(subject, statementPredicate, object, context));
+                result.add(new RdfTriple(
+                        mapSubjectToResource(subject), Iri.create(statementPredicate), object, Iri.create(context)));
             }
         }
 
-        return statements;
+        return result;
+    }
+
+    private static RdfResource mapSubjectToResource(Resource subject) {
+        if (subject.isIRI()) {
+            return Iri.create((IRI) subject);
+        } else {
+            // Relationship annotation
+            assert subject.isTriple();
+            final Triple tt = (Triple) subject;
+            return new RdfTriple(
+                    Iri.create((IRI) tt.getSubject()), Iri.create(tt.getPredicate()), tt.getObject(), null);
+        }
     }
 
     /**
@@ -444,7 +467,7 @@ public class DataDao {
      * @param pageable {@link Pageable}
      * @return Page of RDF statements
      */
-    public Page<Statement> findCustomAttributeUsage(URI identifier, Pageable pageable) {
+    public Page<RdfTriple> findCustomAttributeUsage(URI identifier, Pageable pageable) {
         Objects.requireNonNull(identifier);
         Objects.requireNonNull(pageable);
 
@@ -459,7 +482,7 @@ public class DataDao {
             }
 
             int maxResults = Math.min(totalCount, pageable.getPageSize());
-            final List<Statement> statements =
+            final List<RdfTriple> statements =
                     findCustomAttributeUsage(con, predicate, pageable.getOffset(), maxResults);
 
             return new PageImpl<>(statements, pageable, totalCount);
@@ -513,7 +536,7 @@ public class DataDao {
         }
     }
 
-    private void bindCustomAttributeUsageQueryParameters(TupleQuery query, IRI predicate) {
+    private static void bindCustomAttributeUsageQueryParameters(TupleQuery query, IRI predicate) {
         query.setBinding("attribute", predicate);
         query.setBinding("vocabulary", Values.iri(Vocabulary_.entityClassIRI.toString()));
         query.setBinding("versionOfVocabulary", Values.iri(Vocabulary.s_c_version_of_vocabulary));

@@ -17,12 +17,15 @@
  */
 package cz.cvut.kbss.termit.service.changetracking;
 
+import cz.cvut.kbss.jopa.vocabulary.RDF;
 import cz.cvut.kbss.termit.event.AssetPersistEvent;
 import cz.cvut.kbss.termit.event.AssetUpdateEvent;
 import cz.cvut.kbss.termit.event.BeforeAssetDeleteEvent;
+import cz.cvut.kbss.termit.event.CollectionTypeUpdateEvent;
 import cz.cvut.kbss.termit.model.Asset;
 import cz.cvut.kbss.termit.model.User;
 import cz.cvut.kbss.termit.model.changetracking.AbstractChangeRecord;
+import cz.cvut.kbss.termit.model.changetracking.AttributeChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.DeleteChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.PersistChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.UpdateChangeRecord;
@@ -40,8 +43,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Nonnull;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Tracks changes to assets. */
@@ -50,7 +58,7 @@ public class ChangeTracker {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangeTracker.class);
 
-    private final ChangeCalculator changeCalculator;
+    private final List<ChangeCalculator> changeCalculators;
 
     private final ChangeRecordDao changeRecordDao;
 
@@ -60,11 +68,11 @@ public class ChangeTracker {
 
     @Autowired
     public ChangeTracker(
-            ChangeCalculator changeCalculator,
+            List<ChangeCalculator> changeCalculators,
             ChangeRecordDao changeRecordDao,
             ChangeTrackingHelperDao helperDao,
             SecurityUtils securityUtils) {
-        this.changeCalculator = changeCalculator;
+        this.changeCalculators = changeCalculators;
         this.changeRecordDao = changeRecordDao;
         this.helperDao = helperDao;
         this.securityUtils = securityUtils;
@@ -84,7 +92,10 @@ public class ChangeTracker {
         final Asset<?> original = helperDao.findStored(update);
         final Instant now = Utils.timestamp();
         final User user = securityUtils.getCurrentUser().toUser();
-        final Collection<UpdateChangeRecord> changes = changeCalculator.calculateChanges(update, original);
+        final List<AttributeChangeRecord<?>> changes = changeCalculators.stream()
+                .map(calculator -> calculator.calculateChanges(update, original))
+                .flatMap(Collection::stream)
+                .toList();
         if (changes.isEmpty()) {
             return;
         }
@@ -92,6 +103,7 @@ public class ChangeTracker {
         LOG.trace(
                 "Found changes to attributes: {}",
                 changes.stream().map(ch -> ch.getChangedAttribute().toString()).collect(Collectors.joining(", ")));
+
         changes.forEach(ch -> {
             ch.setAuthor(user);
             ch.setTimestamp(now);
@@ -139,5 +151,28 @@ public class ChangeTracker {
         changeRecord.setTimestamp(Utils.timestamp());
 
         changeRecordDao.persist(changeRecord, asset);
+    }
+
+    /** Records the change of SKOS collection type */
+    @Transactional
+    @EventListener
+    public void onCollectionTypeUpdateEvent(CollectionTypeUpdateEvent event) {
+        final Set<String> types = event.getCollectionBeforeTypeChange().getTypes();
+        Set<String> originalTypes = new HashSet<>(Utils.emptyIfNull(types));
+        originalTypes.add(event.getOriginalType().toString());
+
+        Set<String> newTypes = new HashSet<>(originalTypes);
+        newTypes.remove(event.getOriginalType().toString());
+        newTypes.add(event.getNewType().toString());
+
+        UpdateChangeRecord record = new UpdateChangeRecord(event.getAsset());
+        record.setAuthor(securityUtils.getCurrentUser().toUser());
+        record.setTimestamp(Utils.timestamp());
+
+        record.setChangedAttribute(URI.create(RDF.TYPE));
+        record.setOriginalValue(Collections.unmodifiableSet(originalTypes));
+        record.setNewValue(Collections.unmodifiableSet(newTypes));
+
+        changeRecordDao.persist(record, event.getAsset());
     }
 }

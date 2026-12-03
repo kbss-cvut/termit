@@ -23,6 +23,8 @@ import cz.cvut.kbss.jopa.vocabulary.DC;
 import cz.cvut.kbss.jopa.vocabulary.OWL;
 import cz.cvut.kbss.jopa.vocabulary.XSD;
 import cz.cvut.kbss.ontodriver.model.LangString;
+import cz.cvut.kbss.termit.dto.rdf.Iri;
+import cz.cvut.kbss.termit.dto.rdf.RdfTriple;
 import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
 import cz.cvut.kbss.termit.model.CustomAttribute;
@@ -30,7 +32,9 @@ import cz.cvut.kbss.termit.model.RdfsResource;
 import cz.cvut.kbss.termit.model.Term;
 import cz.cvut.kbss.termit.model.User;
 import cz.cvut.kbss.termit.model.Vocabulary_;
+import cz.cvut.kbss.termit.model.util.HasIdentifier;
 import cz.cvut.kbss.termit.persistence.dao.spec.CustomAttributeSpecifications;
+import cz.cvut.kbss.termit.persistence.dao.spec.Specification;
 import cz.cvut.kbss.termit.persistence.dao.util.Quad;
 import cz.cvut.kbss.termit.service.export.ExportFormat;
 import cz.cvut.kbss.termit.util.TypeAwareResource;
@@ -66,6 +70,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static cz.cvut.kbss.termit.environment.Environment.getPrimaryLabel;
@@ -74,7 +80,6 @@ import static org.hamcrest.Matchers.hasItems;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -248,6 +253,19 @@ class DataDaoTest extends BaseDaoTestRunner {
         final Optional<String> result = sut.getLabel(term.getUri());
         assertTrue(result.isPresent());
         assertEquals(getPrimaryLabel(term), result.get());
+    }
+
+    @Test
+    void getLabelReturnsTermPrefLabelWhenAltLabelIsAlsoAvailable() {
+        enableRdfsInference(em);
+        final Term term = Generator.generateTermWithId();
+        term.setLabel("en", "Preferred label");
+        term.setAltLabels(Set.of(MultilingualString.create("Alternative label", "en")));
+        transactional(() -> em.persist(term));
+
+        final Optional<String> result = sut.getLabel(term.getUri(), "en");
+        assertTrue(result.isPresent());
+        assertEquals(term.getLabel("en"), result.get());
     }
 
     @Test
@@ -476,13 +494,17 @@ class DataDaoTest extends BaseDaoTestRunner {
                 statement(context, RDF.TYPE, Values.iri(Vocabulary_.entityClassIRI.toString()), context));
 
         transactional(() -> {
-            final Page<Statement> result = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
+            final Page<RdfTriple> result = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
 
             assertEquals(1, result.getTotalElements());
-            final Statement statement = result.getContent().getFirst();
-            assertEquals(termIri.toString(), statement.getSubject().stringValue());
-            assertEquals(attribute.getUri().toString(), statement.getPredicate().stringValue());
-            assertEquals(value, statement.getObject());
+            final RdfTriple statement = result.getContent().getFirst();
+            assertTrue(statement.getSubject().isIri());
+            assertEquals(
+                    termIri.stringValue(),
+                    statement.getSubject().asIri().value().toString());
+            assertEquals(attribute.getUri(), statement.getPredicate().value());
+            assertEquals(
+                    "Custom attribute value", statement.getObject().asLiteral().getLabel());
         });
     }
 
@@ -511,19 +533,22 @@ class DataDaoTest extends BaseDaoTestRunner {
                 statement(context, RDF.TYPE, Values.iri(Vocabulary_.entityClassIRI.toString()), context));
 
         transactional(() -> {
-            final Page<Statement> result = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
+            final Page<RdfTriple> result = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
 
             assertEquals(1, result.getTotalElements());
-            final Statement statement = result.getContent().getFirst();
-            assertInstanceOf(Triple.class, statement.getSubject());
+            final RdfTriple statement = result.getContent().getFirst();
+            assertTrue(statement.getSubject().isRdfTriple());
 
-            final Triple resultTriple = (Triple) statement.getSubject();
-            assertEquals(termOne, resultTriple.getSubject());
-            assertEquals(relation.toString(), resultTriple.getPredicate().stringValue());
-            assertEquals(termTwo, resultTriple.getObject());
+            final RdfTriple resultTriple = statement.getSubject().asRdfTriple();
+            assertEquals(
+                    termOne.stringValue(),
+                    resultTriple.getSubject().asIri().value().toString());
+            assertEquals(relation, resultTriple.getPredicate().value());
+            assertEquals(Iri.create(termTwo), resultTriple.getObject());
 
-            assertEquals(attribute.getUri().toString(), statement.getPredicate().stringValue());
-            assertEquals(value, statement.getObject());
+            assertEquals(attribute.getUri(), statement.getPredicate().value());
+            assertEquals(
+                    "Custom attribute value", statement.getObject().asLiteral().getLabel());
         });
     }
 
@@ -558,7 +583,7 @@ class DataDaoTest extends BaseDaoTestRunner {
                 statement(context, RDF.TYPE, Values.iri(Vocabulary_.entityClassIRI.toString()), context));
 
         transactional(() -> {
-            final Page<Statement> result = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
+            final Page<RdfTriple> result = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
             assertEquals(2, result.getTotalElements());
         });
     }
@@ -584,7 +609,7 @@ class DataDaoTest extends BaseDaoTestRunner {
         transactional(() -> sut.removeAllCustomAttributeUsages(attribute));
 
         transactional(() -> {
-            final Page<Statement> usage = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
+            final Page<RdfTriple> usage = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
             assertEquals(0, usage.getTotalElements());
 
             boolean typeAssertionExists = em.createNativeQuery(
@@ -627,7 +652,7 @@ class DataDaoTest extends BaseDaoTestRunner {
         transactional(() -> sut.removeAllCustomAttributeUsages(attribute));
 
         readOnlyTransactional(() -> {
-            final Page<Statement> usage = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
+            final Page<RdfTriple> usage = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
             assertEquals(0, usage.getTotalElements());
 
             final boolean relatedStatementExists = em.createNativeQuery(
@@ -665,8 +690,8 @@ class DataDaoTest extends BaseDaoTestRunner {
 
         readOnlyTransactional(() -> {
             final boolean usageExists = em.createNativeQuery("""
-                                                                         ASK { ?subject ?attribute ?value .}
-                                                                     """, Boolean.class)
+                ASK { ?subject ?attribute ?value .}
+            """, Boolean.class)
                     .setParameter("attribute", attribute.getUri())
                     .getSingleResult();
 
@@ -682,7 +707,7 @@ class DataDaoTest extends BaseDaoTestRunner {
         setupAttributeUsageInSnapshot(context, attribute);
 
         readOnlyTransactional(() -> {
-            Page<Statement> usages = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
+            Page<RdfTriple> usages = sut.findCustomAttributeUsage(attribute.getUri(), PageRequest.of(0, 10));
             assertEquals(0, usages.getTotalElements());
             assertTrue(usages.isEmpty());
         });
@@ -710,5 +735,27 @@ class DataDaoTest extends BaseDaoTestRunner {
         final List<CustomAttribute> result =
                 sut.findAllCustomAttributes(List.of(CustomAttributeSpecifications.isSymmetric()));
         assertEquals(List.of(pOne), result);
+    }
+
+    @Test
+    void findAllCustomAttributesWithIdentifiersReturnsMatchingAttributes() {
+        Set<CustomAttribute> matchingAttributes = IntStream.range(0, 3)
+                .mapToObj((i) -> Generator.generateCustomAttribute())
+                .collect(Collectors.toUnmodifiableSet());
+        transactional(() -> {
+            matchingAttributes.forEach(sut::persist);
+            // non-matching attributes
+            sut.persist(Generator.generateCustomAttribute());
+            sut.persist(Generator.generateCustomAttribute());
+        });
+
+        Set<URI> identifiers =
+                matchingAttributes.stream().map(HasIdentifier::getUri).collect(Collectors.toUnmodifiableSet());
+        final List<Specification<CustomAttribute>> specs =
+                List.of(CustomAttributeSpecifications.allWithIdentifiers(identifiers));
+
+        final List<CustomAttribute> result = readOnlyTransactional(() -> sut.findAllCustomAttributes(specs));
+        assertEquals(matchingAttributes.size(), result.size());
+        assertTrue(matchingAttributes.containsAll(result));
     }
 }

@@ -3,9 +3,9 @@ package cz.cvut.kbss.termit.persistence.dao.meta;
 import cz.cvut.kbss.jopa.model.EntityManager;
 import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.jopa.vocabulary.SKOS;
-import cz.cvut.kbss.termit.dto.RdfStatement;
 import cz.cvut.kbss.termit.dto.meta.AnnotatedTermRelationship;
 import cz.cvut.kbss.termit.dto.meta.TermRelationshipAnnotation;
+import cz.cvut.kbss.termit.dto.rdf.RdfRelationship;
 import cz.cvut.kbss.termit.model.Term;
 import cz.cvut.kbss.termit.persistence.dao.BaseDaoTestRunner;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -23,6 +23,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -71,7 +72,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
         assertThat(
                 result,
                 hasItem(new TermRelationshipAnnotation(
-                        new RdfStatement(SUBJECT, URI.create(SKOS.BROADER), OBJECT), ANNOTATION_PROPERTY, true)));
+                        new RdfRelationship(SUBJECT, URI.create(SKOS.BROADER), OBJECT), ANNOTATION_PROPERTY, true)));
     }
 
     private void loadData(String data) {
@@ -110,7 +111,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
         assertThat(
                 result,
                 hasItem(new TermRelationshipAnnotation(
-                        new RdfStatement(OBJECT, URI.create(SKOS.RELATED), SUBJECT), ANNOTATION_PROPERTY, true)));
+                        new RdfRelationship(OBJECT, URI.create(SKOS.RELATED), SUBJECT), ANNOTATION_PROPERTY, true)));
     }
 
     @Test
@@ -134,7 +135,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
                 """;
         transactional(() -> loadData(data));
         final TermRelationshipAnnotation annotation = new TermRelationshipAnnotation(
-                new RdfStatement(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, true);
+                new RdfRelationship(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, true);
 
         transactional(() -> sut.updateTermRelationshipAnnotation(annotation));
 
@@ -178,7 +179,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
         transactional(() -> loadData(data));
 
         final TermRelationshipAnnotation annotation = new TermRelationshipAnnotation(
-                new RdfStatement(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, false);
+                new RdfRelationship(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, false);
         transactional(() -> sut.updateTermRelationshipAnnotation(annotation));
 
         readOnlyTransactional(() -> {
@@ -230,7 +231,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
         transactional(() -> loadData(data));
 
         final TermRelationshipAnnotation annotation = new TermRelationshipAnnotation(
-                new RdfStatement(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, false);
+                new RdfRelationship(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, false);
         transactional(() -> sut.updateTermRelationshipAnnotation(annotation));
 
         readOnlyTransactional(() -> {
@@ -317,7 +318,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
         transactional(() -> loadData(data));
 
         final TermRelationshipAnnotation annotation = new TermRelationshipAnnotation(
-                new RdfStatement(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, false);
+                new RdfRelationship(SUBJECT, URI.create(SKOS.RELATED), OBJECT), ANNOTATION_PROPERTY, false);
         transactional(() -> sut.updateTermRelationshipAnnotation(annotation));
 
         readOnlyTransactional(() -> {
@@ -374,7 +375,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
         assertThat(
                 result,
                 hasItem(new TermRelationshipAnnotation(
-                        new RdfStatement(SUBJECT, URI.create(SKOS.BROADER), OBJECT),
+                        new RdfRelationship(SUBJECT, URI.create(SKOS.BROADER), OBJECT),
                         URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/multilingual-annotation"),
                         new MultilingualString(Map.of("cs", "Česky", "en", "English")))));
     }
@@ -403,7 +404,7 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
                 URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/multilingual-annotation");
         final MultilingualString value = new MultilingualString(Map.of("cs", "Hodnota", "en", "Value"));
         final TermRelationshipAnnotation annotation = new TermRelationshipAnnotation(
-                new RdfStatement(SUBJECT, URI.create(SKOS.RELATED), OBJECT), annotationProperty, value);
+                new RdfRelationship(SUBJECT, URI.create(SKOS.RELATED), OBJECT), annotationProperty, value);
 
         transactional(() -> sut.updateTermRelationshipAnnotation(annotation));
 
@@ -422,5 +423,48 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
                         vf.createIRI("http://onto.fel.cvut.cz/ontologies/application/termit"))));
             }
         });
+    }
+
+    @Test
+    void findAllForSubjectReturnsAnnotationsOfInverseSideOfSymmetricCustomAttribute() {
+        final String data = """
+                <http://onto.fel.cvut.cz/ontologies/application/termit> {
+                <http://onto.fel.cvut.cz/ontologies/application/termit> a <http://www.w3.org/2004/02/skos/core#ConceptScheme> .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/subject> a <http://www.w3.org/2004/02/skos/core#Concept> ;
+                    <http://www.w3.org/2004/02/skos/core#prefLabel> "Subject"@en ;
+                    <http://www.w3.org/2004/02/skos/core#inScheme> <http://onto.fel.cvut.cz/ontologies/application/termit> .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/object> a <http://www.w3.org/2004/02/skos/core#Concept> ;
+                    <http://www.w3.org/2004/02/skos/core#prefLabel> "Object"@en ;
+                    <http://www.w3.org/2004/02/skos/core#inScheme> <http://onto.fel.cvut.cz/ontologies/application/termit> .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/subject> <http://onto.fel.cvut.cz/ontologies/application/termit/symmetric-custom-attribute> <http://onto.fel.cvut.cz/ontologies/application/termit/object> .
+                  << <http://onto.fel.cvut.cz/ontologies/application/termit/subject> <http://onto.fel.cvut.cz/ontologies/application/termit/symmetric-custom-attribute> <http://onto.fel.cvut.cz/ontologies/application/termit/object> >> <http://onto.fel.cvut.cz/ontologies/application/termit/approved> "true"^^<http://www.w3.org/2001/XMLSchema#boolean> .
+                }
+                <http://onto.fel.cvut.cz/ontologies/application/termit/custom-attributes> {
+                    <http://onto.fel.cvut.cz/ontologies/application/termit/approved> a <http://onto.fel.cvut.cz/ontologies/application/termit/custom-attribute> ;
+                        rdfs:label "Approved"@en ;
+                        rdfs:domain <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+                    <http://onto.fel.cvut.cz/ontologies/application/termit/symmetric-custom-attribute> a <http://onto.fel.cvut.cz/ontologies/application/termit/custom-attribute>, <http://www.w3.org/2002/07/owl#SymmetricProperty> ;
+                        rdfs:label "Symmetric custom attribute"@en ;
+                        rdfs:domain <http://www.w3.org/2004/02/skos/core#Concept> ;
+                        rdfs:range <http://www.w3.org/2004/02/skos/core#Concept> .
+                }
+                # This simulates inferred inverse side
+                <http://onto.fel.cvut.cz/ontologies/application/termit/object> <http://onto.fel.cvut.cz/ontologies/application/termit/symmetric-custom-attribute> <http://onto.fel.cvut.cz/ontologies/application/termit/subject> .
+                """;
+        transactional(() -> loadData(data));
+
+        final Term t = new Term(OBJECT);
+        t.setVocabulary(URI.create("http://onto.fel.cvut.cz/ontologies/application/termit"));
+        final List<TermRelationshipAnnotation> result = sut.findAllForSubject(t);
+        assertEquals(1, result.size());
+        final TermRelationshipAnnotation annotation = result.getFirst();
+        assertEquals(
+                new RdfRelationship(
+                        OBJECT,
+                        URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/symmetric-custom-attribute"),
+                        SUBJECT),
+                annotation.getRelationship());
+        assertEquals(ANNOTATION_PROPERTY, annotation.getAttribute());
+        assertEquals(Set.of(true), annotation.getValue());
     }
 }

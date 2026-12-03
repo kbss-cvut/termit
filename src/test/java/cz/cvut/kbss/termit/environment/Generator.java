@@ -20,10 +20,14 @@ package cz.cvut.kbss.termit.environment;
 import cz.cvut.kbss.jopa.model.EntityManager;
 import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.jopa.vocabulary.RDFS;
+import cz.cvut.kbss.jopa.vocabulary.SKOS;
+import cz.cvut.kbss.jopa.vocabulary.XSD;
+import cz.cvut.kbss.termit.dto.CustomAttributesProfile;
 import cz.cvut.kbss.termit.dto.Snapshot;
 import cz.cvut.kbss.termit.dto.TermInfo;
 import cz.cvut.kbss.termit.model.AbstractTerm;
 import cz.cvut.kbss.termit.model.Asset;
+import cz.cvut.kbss.termit.model.CustomAttribute;
 import cz.cvut.kbss.termit.model.PersonalAccessToken;
 import cz.cvut.kbss.termit.model.Term;
 import cz.cvut.kbss.termit.model.User;
@@ -45,11 +49,15 @@ import cz.cvut.kbss.termit.model.assignment.TermOccurrence;
 import cz.cvut.kbss.termit.model.changetracking.AbstractChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.PersistChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.UpdateChangeRecord;
+import cz.cvut.kbss.termit.model.collection.OrderedTermCollection;
+import cz.cvut.kbss.termit.model.collection.SkosCollection;
+import cz.cvut.kbss.termit.model.collection.TermCollection;
 import cz.cvut.kbss.termit.model.comment.Comment;
 import cz.cvut.kbss.termit.model.resource.Document;
 import cz.cvut.kbss.termit.model.resource.File;
 import cz.cvut.kbss.termit.model.resource.Resource;
 import cz.cvut.kbss.termit.model.selector.TextQuoteSelector;
+import cz.cvut.kbss.termit.model.util.HasIdentifier;
 import cz.cvut.kbss.termit.service.IdentifierResolver;
 import cz.cvut.kbss.termit.util.Utils;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -59,9 +67,11 @@ import org.eclipse.rdf4j.repository.RepositoryConnection;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -584,5 +594,66 @@ public class Generator {
         token.setOwner(owner);
         token.setCreated(Utils.timestamp());
         return token;
+    }
+
+    public static void populateSkosCollection(SkosCollection<?> skosCollection) {
+        skosCollection.setUri(generateUri());
+        final MultilingualString label =
+                MultilingualString.create("SKOS collection-" + randomInt(), Environment.LANGUAGE);
+        skosCollection.setLabel(label);
+        final MultilingualString description = MultilingualString.create(
+                "description of collection " + label.get(Environment.LANGUAGE), Environment.LANGUAGE);
+        skosCollection.setDescription(description);
+        skosCollection.setPrimaryLanguage(Environment.LANGUAGE);
+        skosCollection.setProperties(new HashMap<>());
+    }
+
+    public static TermCollection generateTermCollection(Vocabulary vocabulary, Collection<Term> members) {
+        final TermCollection collection = new TermCollection();
+        populateSkosCollection(collection);
+        collection.setMembers(members.stream().map(HasIdentifier::getUri).collect(Collectors.toSet()));
+        members.forEach(t -> t.setVocabulary(vocabulary.getUri()));
+        collection.setVocabulary(vocabulary.getUri());
+        return collection;
+    }
+
+    public static TermCollection generateTermCollection(Vocabulary vocabulary) {
+        return generateTermCollection(vocabulary, generateTermsWithIds(5));
+    }
+
+    public static OrderedTermCollection generateOrderedTermCollection(Vocabulary vocabulary, Collection<Term> members) {
+        final OrderedTermCollection collection = new OrderedTermCollection();
+        populateSkosCollection(collection);
+        collection.setMembers(
+                members.stream().map(HasIdentifier::getUri).collect(Collectors.toCollection(ArrayList::new)));
+        members.forEach(t -> t.setVocabulary(vocabulary.getUri()));
+        collection.setVocabulary(vocabulary.getUri());
+        return collection;
+    }
+
+    public static OrderedTermCollection generateOrderedTermCollection(Vocabulary vocabulary) {
+        return generateOrderedTermCollection(vocabulary, generateTermsWithIds(5));
+    }
+
+    public static CustomAttribute generateCustomAttribute() {
+        final CustomAttribute attribute = new CustomAttribute(
+                Generator.generateUri(),
+                MultilingualString.create("Custom attribute " + randomInt(), Environment.LANGUAGE),
+                MultilingualString.create("description " + randomInt(), Environment.LANGUAGE));
+        attribute.setDomain(URI.create(SKOS.CONCEPT));
+        attribute.setRange(URI.create(XSD.STRING));
+        return attribute;
+    }
+
+    public static CustomAttributesProfile generateCustomAttributeProfile() {
+        final CustomAttributesProfile profile = new CustomAttributesProfile();
+        profile.setUri(Generator.generateUri(cz.cvut.kbss.termit.util.Vocabulary.s_c_custom_attribute_profile));
+        profile.setTitle(MultilingualString.create("Test profile", Environment.LANGUAGE));
+        profile.setDescription(MultilingualString.create("Test profile description", Environment.LANGUAGE));
+
+        profile.setCustomAttributes(new HashSet<>());
+        profile.getCustomAttributes().add(generateCustomAttribute());
+        profile.getCustomAttributes().add(generateCustomAttribute());
+        return profile;
     }
 }

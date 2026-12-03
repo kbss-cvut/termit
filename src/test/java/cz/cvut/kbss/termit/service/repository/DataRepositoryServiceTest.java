@@ -4,6 +4,7 @@ import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.jopa.vocabulary.SKOS;
 import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
+import cz.cvut.kbss.termit.exception.NotFoundException;
 import cz.cvut.kbss.termit.exception.UnsupportedDomainException;
 import cz.cvut.kbss.termit.exception.ValidationException;
 import cz.cvut.kbss.termit.model.CustomAttribute;
@@ -69,7 +70,7 @@ class DataRepositoryServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({SKOS.CONCEPT, SKOS.CONCEPT_SCHEME})
+    @CsvSource({SKOS.CONCEPT, SKOS.CONCEPT_SCHEME, SKOS.COLLECTION})
     void persistCustomAttributeSupportsSelectedDomains(String domain) {
         final CustomAttribute customAttribute = new CustomAttribute();
         customAttribute.setLabel(MultilingualString.create("Custom attribute", "en"));
@@ -197,5 +198,16 @@ class DataRepositoryServiceTest {
         sut.removeCustomAttribute(uri, true);
 
         verify(dataDao).evictCacheForContexts(affectedContexts);
+    }
+
+    @Test
+    void findCustomAttributesThrowsWhenAnAttributeIsMissing() {
+        final Set<URI> uris = Set.of(Generator.generateUri(), Generator.generateUri());
+        final CustomAttribute attribute = new CustomAttribute();
+        attribute.setUri(uris.iterator().next());
+
+        when(dataDao.findAllCustomAttributes(any())).thenReturn(List.of(attribute));
+
+        assertThrows(NotFoundException.class, () -> sut.findCustomAttributes(uris));
     }
 }
