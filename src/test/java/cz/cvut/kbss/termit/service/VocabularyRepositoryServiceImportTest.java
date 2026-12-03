@@ -20,6 +20,7 @@ package cz.cvut.kbss.termit.service;
 import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
 import cz.cvut.kbss.termit.model.Vocabulary;
+import cz.cvut.kbss.termit.persistence.dao.VocabularyDao;
 import cz.cvut.kbss.termit.service.importer.VocabularyImporter;
 import cz.cvut.kbss.termit.service.importer.VocabularyImporters;
 import cz.cvut.kbss.termit.service.repository.VocabularyRepositoryService;
@@ -35,6 +36,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -49,20 +51,27 @@ class VocabularyRepositoryServiceImportTest {
     @Mock
     private VocabularyImporters importer;
 
+    @Mock
+    private VocabularyDao dao;
+
     @InjectMocks
     private VocabularyRepositoryService sut;
 
     @Test
     void passesInputStreamFromProvidedInputFileToImporter() throws IOException {
-        final MultipartFile input = new MockMultipartFile("vocabulary.ttl", "vocabulary.ttl",
-                                                          Constants.MediaType.TURTLE,
-                                                          Environment.loadFile("data/test-glossary.ttl"));
+        final MultipartFile input = new MockMultipartFile(
+                "vocabulary.ttl",
+                "vocabulary.ttl",
+                Constants.MediaType.TURTLE,
+                Environment.loadFile("data/test-glossary.ttl"));
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
-        when(importer.importVocabulary(any(VocabularyImporter.ImportConfiguration.class),
-                                       any(VocabularyImporter.ImportInput.class))).thenReturn(vocabulary);
+        when(importer.importVocabulary(
+                        any(VocabularyImporter.ImportConfiguration.class), any(VocabularyImporter.ImportInput.class)))
+                .thenReturn(vocabulary);
+        when(dao.find(vocabulary.getUri())).thenReturn(Optional.of(vocabulary));
         final Vocabulary result = sut.importVocabulary(vocabulary.getUri(), input);
-        final ArgumentCaptor<VocabularyImporter.ImportInput> captor = ArgumentCaptor.forClass(
-                VocabularyImporter.ImportInput.class);
+        final ArgumentCaptor<VocabularyImporter.ImportInput> captor =
+                ArgumentCaptor.forClass(VocabularyImporter.ImportInput.class);
         verify(importer).importVocabulary(any(VocabularyImporter.ImportConfiguration.class), captor.capture());
         assertNotNull(captor.getValue());
         assertEquals(vocabulary, result);
@@ -70,15 +79,17 @@ class VocabularyRepositoryServiceImportTest {
 
     @Test
     void importTermTranslationsInvokesImporterWithProvidedData() throws IOException {
-        final MultipartFile input = new MockMultipartFile("vocabulary.xlsx", "vocabulary.xlsx",
-                                                          Constants.MediaType.EXCEL,
-                                                          Environment.loadFile("data/import-simple-en-cs.xlsx"));
+        final MultipartFile input = new MockMultipartFile(
+                "vocabulary.xlsx",
+                "vocabulary.xlsx",
+                Constants.MediaType.EXCEL,
+                Environment.loadFile("data/import-simple-en-cs.xlsx"));
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
-        when(importer.importTermTranslations(any(URI.class), any(VocabularyImporter.ImportInput.class))).thenReturn(
-                vocabulary);
+        when(importer.importTermTranslations(any(URI.class), any(VocabularyImporter.ImportInput.class)))
+                .thenReturn(vocabulary);
         final Vocabulary result = sut.importTermTranslations(vocabulary.getUri(), input);
-        final ArgumentCaptor<VocabularyImporter.ImportInput> captor = ArgumentCaptor.forClass(
-                VocabularyImporter.ImportInput.class);
+        final ArgumentCaptor<VocabularyImporter.ImportInput> captor =
+                ArgumentCaptor.forClass(VocabularyImporter.ImportInput.class);
         verify(importer).importTermTranslations(eq(vocabulary.getUri()), captor.capture());
         assertNotNull(captor.getValue());
         assertEquals(vocabulary, result);

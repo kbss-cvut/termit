@@ -23,23 +23,25 @@ import cz.cvut.kbss.jopa.model.annotations.OWLClass;
 import cz.cvut.kbss.jopa.model.annotations.OWLDataProperty;
 import cz.cvut.kbss.jopa.model.annotations.OWLObjectProperty;
 import cz.cvut.kbss.jopa.model.annotations.ParticipationConstraints;
+import cz.cvut.kbss.jopa.model.annotations.Types;
 import cz.cvut.kbss.jopa.vocabulary.DC;
 import cz.cvut.kbss.termit.model.AbstractEntity;
 import cz.cvut.kbss.termit.model.Asset;
 import cz.cvut.kbss.termit.model.User;
+import cz.cvut.kbss.termit.model.util.HasTypes;
 import cz.cvut.kbss.termit.util.Vocabulary;
+
 import jakarta.annotation.Nonnull;
 
 import java.net.URI;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 
-/**
- * Represents a change to an asset.
- */
+/** Represents a change to an asset. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, property = "className")
 @OWLClass(iri = Vocabulary.s_c_change)
-public class AbstractChangeRecord extends AbstractEntity implements Comparable<AbstractChangeRecord> {
+public class AbstractChangeRecord extends AbstractEntity implements Comparable<AbstractChangeRecord>, HasTypes {
 
     @ParticipationConstraints(nonEmpty = true)
     @OWLDataProperty(iri = DC.Terms.MODIFIED)
@@ -53,8 +55,10 @@ public class AbstractChangeRecord extends AbstractEntity implements Comparable<A
     @OWLObjectProperty(iri = Vocabulary.s_p_has_changed_entity)
     private URI changedEntity;
 
-    public AbstractChangeRecord() {
-    }
+    @Types(readOnly = true)
+    private Set<String> types;
+
+    public AbstractChangeRecord() {}
 
     protected AbstractChangeRecord(Asset<?> changedEntity) {
         this.changedEntity = Objects.requireNonNull(changedEntity).getUri();
@@ -85,6 +89,16 @@ public class AbstractChangeRecord extends AbstractEntity implements Comparable<A
     }
 
     @Override
+    public Set<String> getTypes() {
+        return types;
+    }
+
+    @Override
+    public void setTypes(Set<String> types) {
+        this.types = types;
+    }
+
+    @Override
     public boolean equals(Object o) {
         if (this == o) {
             return true;
@@ -92,8 +106,7 @@ public class AbstractChangeRecord extends AbstractEntity implements Comparable<A
         if (!(o instanceof AbstractChangeRecord that)) {
             return false;
         }
-        return Objects.equals(timestamp, that.timestamp) &&
-                Objects.equals(changedEntity, that.changedEntity);
+        return Objects.equals(timestamp, that.timestamp) && Objects.equals(changedEntity, that.changedEntity);
     }
 
     @Override
@@ -103,10 +116,10 @@ public class AbstractChangeRecord extends AbstractEntity implements Comparable<A
 
     @Override
     public String toString() {
-        return "<" + getUri() + ">" +
-                ", timestamp=" + timestamp +
-                ", author=" + author +
-                ", changedEntity=" + changedEntity;
+        return "<" + getUri() + ">" + ", timestamp="
+                + timestamp + ", author="
+                + author + ", changedEntity="
+                + changedEntity;
     }
 
     @Override

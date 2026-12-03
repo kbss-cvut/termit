@@ -24,6 +24,7 @@ import cz.cvut.kbss.termit.model.Vocabulary;
 import cz.cvut.kbss.termit.service.IdentifierResolver;
 import cz.cvut.kbss.termit.service.business.SparqlExternalVocabularyService;
 import cz.cvut.kbss.termit.service.business.VocabularyService;
+import cz.cvut.kbss.termit.service.changetracking.ChangeRollbackService;
 import cz.cvut.kbss.termit.util.Configuration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,9 @@ class VocabularyControllerSecurityTest extends BaseControllerTestRunner {
     @MockitoBean
     private SparqlExternalVocabularyService externalVocabularyService;
 
+    @MockitoBean
+    private ChangeRollbackService changeRollbackService; // no-op bean
+
     @Autowired
     private Configuration configuration;
 
@@ -81,9 +85,8 @@ class VocabularyControllerSecurityTest extends BaseControllerTestRunner {
         final Vocabulary vocabulary = generateVocabulary();
         vocabulary.setUri(Generator.generateUri());
 
-        mockMvc.perform(
-                       post(PATH).content(toJson(vocabulary)).contentType(MediaType.APPLICATION_JSON_VALUE))
-               .andExpect(status().isForbidden());
+        mockMvc.perform(post(PATH).content(toJson(vocabulary)).contentType(MediaType.APPLICATION_JSON_VALUE))
+                .andExpect(status().isForbidden());
         verify(serviceMock, never()).update(any());
     }
 }

@@ -19,28 +19,37 @@ package cz.cvut.kbss.termit.service.repository;
 
 import cz.cvut.kbss.jopa.vocabulary.RDF;
 import cz.cvut.kbss.jopa.vocabulary.SKOS;
+import cz.cvut.kbss.termit.dto.rdf.RdfTriple;
 import cz.cvut.kbss.termit.exception.NotFoundException;
 import cz.cvut.kbss.termit.exception.UnsupportedDomainException;
 import cz.cvut.kbss.termit.exception.ValidationException;
 import cz.cvut.kbss.termit.model.CustomAttribute;
 import cz.cvut.kbss.termit.model.RdfsResource;
+import cz.cvut.kbss.termit.model.util.HasIdentifier;
 import cz.cvut.kbss.termit.persistence.dao.DataDao;
 import cz.cvut.kbss.termit.persistence.dao.spec.CustomAttributeSpecifications;
 import cz.cvut.kbss.termit.service.IdentifierResolver;
 import cz.cvut.kbss.termit.util.Configuration;
-import cz.cvut.kbss.termit.util.Vocabulary;
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
+import cz.cvut.kbss.termit.util.Utils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import java.net.URI;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 @Service
 public class DataRepositoryService {
@@ -89,8 +98,31 @@ public class DataRepositoryService {
     public List<CustomAttribute> findCustomAttributesByDomainAndRange(@Nonnull URI domain, @Nonnull URI range) {
         Objects.requireNonNull(domain);
         Objects.requireNonNull(range);
-        return dataDao.findAllCustomAttributes(List.of(CustomAttributeSpecifications.hasDomain(domain),
-                                               CustomAttributeSpecifications.hasRange(range)));
+        return dataDao.findAllCustomAttributes(List.of(
+                CustomAttributeSpecifications.hasDomain(domain), CustomAttributeSpecifications.hasRange(range)));
+    }
+
+    /**
+     * Retrieves all custom attributes that are symmetric.
+     *
+     * @return a list of {@link CustomAttribute} instances that are symmetric; the list will be empty if no such
+     *     attributes exist.
+     */
+    @Transactional(readOnly = true)
+    public List<CustomAttribute> findSymmetricCustomAttributes() {
+        return dataDao.findAllCustomAttributes(List.of(CustomAttributeSpecifications.isSymmetric()));
+    }
+
+    /**
+     * Finds a custom attribute with the specified identifier.
+     *
+     * @param attributeUri Attribute identifier
+     * @return Matching custom attribute or empty if no such attribute exists
+     */
+    @Transactional(readOnly = true)
+    public Optional<CustomAttribute> findCustomAttribute(URI attributeUri) {
+        Objects.requireNonNull(attributeUri);
+        return dataDao.findCustomAttribute(attributeUri);
     }
 
     /**
@@ -105,8 +137,8 @@ public class DataRepositoryService {
 
     /**
      * Persists the specified RDFS resource.
-     * <p>
-     * This method should be used scarcely or more suitable subclasses of {@link RdfsResource} should be provided as
+     *
+     * <p>This method should be used scarcely or more suitable subclasses of {@link RdfsResource} should be provided as
      * arguments.
      *
      * @param property The resource to persist
@@ -121,8 +153,8 @@ public class DataRepositoryService {
 
     /**
      * Persists the specified custom attribute.
-     * <p>
-     * Note that this method automatically sets {@link cz.cvut.kbss.jopa.vocabulary.SKOS#CONCEPT} as the attribute
+     *
+     * <p>Note that this method automatically sets {@link cz.cvut.kbss.jopa.vocabulary.SKOS#CONCEPT} as the attribute
      * domain.
      *
      * @param attribute Attribute to persist
@@ -135,9 +167,8 @@ public class DataRepositoryService {
         }
         validate(attribute);
         if (attribute.getUri() == null) {
-            attribute.setUri(
-                    idResolver.generateIdentifier(config.getNamespace().getCustomAttribute(),
-                                                  getLabelForIdentifier(attribute)));
+            attribute.setUri(idResolver.generateIdentifier(
+                    config.getNamespace().getCustomAttribute(), getLabelForIdentifier(attribute)));
         }
         LOG.debug("Persisting custom attribute {}", attribute);
         dataDao.persist(attribute);
@@ -154,13 +185,16 @@ public class DataRepositoryService {
     private static void validate(CustomAttribute attribute) {
         assert attribute.getDomain() != null;
         final String strDomain = attribute.getDomain().toString();
-        if (!SKOS.CONCEPT.equals(strDomain) && !SKOS.CONCEPT_SCHEME.equals(strDomain) && !RDF.STATEMENT.equals(
-                strDomain)) {
+        if (!SKOS.CONCEPT.equals(strDomain)
+                && !SKOS.CONCEPT_SCHEME.equals(strDomain)
+                && !SKOS.COLLECTION.equals(strDomain)
+                && !RDF.STATEMENT.equals(strDomain)) {
             throw new UnsupportedDomainException("Unsupported custom attribute domain: " + attribute.getDomain());
         }
 
         if (RDF.STATEMENT.equals(strDomain)) {
-            if (attribute.getAnnotatedRelationships() == null || attribute.getAnnotatedRelationships().isEmpty()) {
+            if (attribute.getAnnotatedRelationships() == null
+                    || attribute.getAnnotatedRelationships().isEmpty()) {
                 throw new ValidationException(
                         "Custom attribute with rdf:Statement domain must specify applicable properties.");
             }
@@ -174,27 +208,86 @@ public class DataRepositoryService {
     public void updateCustomAttribute(@Nonnull CustomAttribute attribute) {
         Objects.requireNonNull(attribute);
         final CustomAttribute existing = dataDao.findCustomAttribute(attribute.getUri())
-                                                .orElseThrow(() -> NotFoundException.create(
-                                                        CustomAttribute.class, attribute.getUri()));
+                .orElseThrow(() -> NotFoundException.create(CustomAttribute.class, attribute.getUri()));
         validate(attribute);
         existing.setLabel(attribute.getLabel());
         existing.setComment(attribute.getComment());
         existing.setDomain(attribute.getDomain());
         existing.setRange(attribute.getRange());
         existing.setAnnotatedRelationships(attribute.getAnnotatedRelationships());
+        existing.setTypes(attribute.getTypes());
         LOG.debug("Updating custom attribute {}", existing);
     }
 
     /**
      * Gets the label of a resource with the specified identifier.
      *
-     * @param id       Resource identifier
+     * @param id Resource identifier
      * @param language Label language, if null, the vocabulary language is used when available, otherwise the configured
-     *                 persistence unit language is used instead.
+     *     persistence unit language is used instead.
      * @return Matching resource identifier (if found)
      */
     @Transactional(readOnly = true)
     public Optional<String> getLabel(URI id, @Nullable String language) {
         return dataDao.getLabel(id, language);
+    }
+
+    /**
+     * Finds statements where the specified custom attribute is used as a predicate.
+     *
+     * @param identifier Custom attribute identifier
+     * @param pageable {@link Pageable}
+     * @return Page of RDF statements
+     */
+    @Transactional(readOnly = true)
+    public Page<RdfTriple> findCustomAttributeUsage(URI identifier, Pageable pageable) {
+        return dataDao.findCustomAttributeUsage(identifier, pageable);
+    }
+
+    /**
+     * Removes custom attribute identified by {@code identifier}.
+     *
+     * @param identifier the identifier of the {@link CustomAttribute}
+     * @param removeUsages whether to also remove all usages of the {@link CustomAttribute}
+     */
+    @Transactional
+    public void removeCustomAttribute(URI identifier, boolean removeUsages) {
+        final CustomAttribute attribute = dataDao.findCustomAttribute(identifier)
+                .orElseThrow(() -> NotFoundException.create(CustomAttribute.class, identifier));
+
+        List<URI> affectedContexts = Collections.emptyList();
+        if (removeUsages) {
+            affectedContexts = dataDao.findCustomAttributeUsageContexts(attribute);
+            LOG.debug("Removing all usage of custom attribute {}", identifier);
+            dataDao.removeAllCustomAttributeUsages(attribute);
+        }
+
+        LOG.debug("Removing custom attribute {}", identifier);
+        dataDao.removeCustomAttribute(attribute);
+
+        if (!affectedContexts.isEmpty()) {
+            final List<URI> contextsToEvict = affectedContexts;
+            LOG.atDebug()
+                    .addArgument(() ->
+                            contextsToEvict.stream().map(Utils::uriToString).collect(Collectors.joining(", ")))
+                    .log("Evicting cache for contexts affected by custom attribute removal: {}");
+
+            dataDao.evictCacheForContexts(contextsToEvict);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomAttribute> findCustomAttributes(Set<URI> customAttributes) {
+        final List<CustomAttribute> result = dataDao.findAllCustomAttributes(
+                List.of(CustomAttributeSpecifications.allWithIdentifiers(customAttributes)));
+        if (result.size() != customAttributes.size()) {
+            final String missing = result.stream()
+                    .map(HasIdentifier::getUri)
+                    .filter(Predicate.not(customAttributes::contains))
+                    .map(Utils::uriToString)
+                    .collect(Collectors.joining(", "));
+            throw new NotFoundException("Following custom attributes were not found: " + missing);
+        }
+        return result;
     }
 }

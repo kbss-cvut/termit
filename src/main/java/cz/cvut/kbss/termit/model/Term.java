@@ -33,11 +33,13 @@ import cz.cvut.kbss.jopa.vocabulary.SKOS;
 import cz.cvut.kbss.termit.dto.TermInfo;
 import cz.cvut.kbss.termit.model.assignment.TermDefinitionSource;
 import cz.cvut.kbss.termit.model.changetracking.Audited;
+import cz.cvut.kbss.termit.model.util.HasProperties;
 import cz.cvut.kbss.termit.model.util.HasTypes;
 import cz.cvut.kbss.termit.model.util.SupportsSnapshots;
 import cz.cvut.kbss.termit.validation.Disjoint;
 
 import java.net.URI;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -49,7 +51,11 @@ import java.util.Set;
 @Disjoint({"parentTerms", "related"})
 @Disjoint({"parentTerms", "relatedMatch"})
 @Disjoint({"parentTerms", "exactMatchTerms"})
-public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes {
+public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes, HasProperties {
+
+    /** Set of term base term properties that support translations. */
+    public static final Set<String> MULTILINGUAL_PROPERTIES =
+            Set.of(SKOS.PREF_LABEL, SKOS.ALT_LABEL, SKOS.HIDDEN_LABEL, SKOS.DEFINITION, SKOS.EXAMPLE, SKOS.SCOPE_NOTE);
 
     @OWLAnnotationProperty(iri = SKOS.ALT_LABEL)
     private Set<MultilingualString> altLabels;
@@ -89,36 +95,46 @@ public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes {
     @OWLObjectProperty(iri = SKOS.RELATED_MATCH, fetch = FetchType.EAGER)
     private Set<TermInfo> relatedMatch;
 
-    // Terms from a different vocabulary related by the virtue of relatedMatch being symmetric, i.e. those that assert relation with this term
+    // Terms from a different vocabulary related by the virtue of relatedMatch being symmetric, i.e. those that assert
+    // relation with this term
     // Loaded outside of JOPA entity loading mechanism
     @Transient
     @JsonIgnore
     private Set<TermInfo> inverseRelatedMatch;
 
     @Inferred
-    @OWLObjectProperty(iri = cz.cvut.kbss.termit.util.Vocabulary.s_p_has_term_definition_source, fetch = FetchType.EAGER)
+    @OWLObjectProperty(
+            iri = cz.cvut.kbss.termit.util.Vocabulary.s_p_has_term_definition_source,
+            fetch = FetchType.EAGER)
     private TermDefinitionSource definitionSource;
 
-    /**
-     * Parent terms from the same vocabulary.
-     */
-    @OWLObjectProperty(iri = SKOS.BROADER, fetch = FetchType.EAGER, cascade = {CascadeType.DETACH})
+    /** Parent terms from the same vocabulary. */
+    @OWLObjectProperty(
+            iri = SKOS.BROADER,
+            fetch = FetchType.EAGER,
+            cascade = {CascadeType.DETACH})
     private Set<TermInfo> parentTerms;
 
     /**
      * Parent terms from different vocabularies.
-     * <p>
-     * Represents the {@code skos:broadMatch} property.
+     *
+     * <p>Represents the {@code skos:broadMatch} property.
      */
     @JsonIgnore
-    @OWLObjectProperty(iri = SKOS.BROAD_MATCH, fetch = FetchType.EAGER, cascade = {CascadeType.DETACH})
+    @OWLObjectProperty(
+            iri = SKOS.BROAD_MATCH,
+            fetch = FetchType.EAGER,
+            cascade = {CascadeType.DETACH})
     private Set<TermInfo> externalParentTerms;
+
+    @JsonIgnore
+    @Transient
+    private Map<String, Set<URI>> inverseCustomAttributes;
 
     @Properties(fetchType = FetchType.EAGER)
     private Map<String, Set<Object>> properties;
 
-    public Term() {
-    }
+    public Term() {}
 
     public Term(URI uri) {
         setUri(uri);
@@ -252,21 +268,33 @@ public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes {
         this.definitionSource = definitionSource;
     }
 
+    public Map<String, Set<URI>> getInverseCustomAttributes() {
+        return inverseCustomAttributes;
+    }
+
+    public void setInverseCustomAttributes(Map<String, Set<URI>> inverseCustomAttributes) {
+        this.inverseCustomAttributes = inverseCustomAttributes;
+    }
+
+    @Override
     public Map<String, Set<Object>> getProperties() {
         return properties;
     }
 
+    @Override
     public void setProperties(Map<String, Set<Object>> properties) {
         this.properties = properties;
     }
 
     /**
-     * Consolidates the asserted related (relatedMatch, exactMatch) and inferred inverse related (relatedMatch,
-     * exactMatch) terms into related (relatedMatch, exactMatch).
-     * <p>
-     * This basically means copying items from {@code inverseRelated} ({@code inverseRelatedMatch}, {@code exactMatch})
-     * to {@code related} ({@code relatedMatch}, {@code exactMatch}) so that they act as they should in reality because
-     * of skos:related (skos:relatedMatch, skos:exactMatch) being symmetric.
+     * Consolidates the asserted and inferred symmetric attributes.
+     *
+     * <p>The attributes include {@code related}, {@code relatedMatch}, {@code exactMatch} and symmetric custom
+     * attributes.
+     *
+     * <p>This basically means copying items from {@code inverseRelated} ({@code inverseRelatedMatch},
+     * {@code exactMatch}, {@code inverseCustomAttributes}) to {@code related} ({@code relatedMatch},
+     * {@code exactMatch}, {@code properties}).
      */
     public void consolidateInferred() {
         if (inverseRelated != null) {
@@ -277,6 +305,13 @@ public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes {
         }
         if (inverseExactMatchTerms != null) {
             inverseExactMatchTerms.forEach(ti -> addExactMatch(new TermInfo(ti)));
+        }
+        if (inverseCustomAttributes != null) {
+            if (properties == null) {
+                this.properties = new HashMap<>(inverseCustomAttributes.size());
+            }
+            inverseCustomAttributes.forEach((prop, values) ->
+                    properties.computeIfAbsent(prop, _ -> new HashSet<>()).addAll(values));
         }
     }
 
@@ -298,8 +333,8 @@ public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes {
 
     /**
      * Adds the specified term to the parent terms of this instance.
-     * <p>
-     * If the specified term is from the same glossary, it is added to {@link parentTerms}, otherwise, it is added to
+     *
+     * <p>If the specified term is from the same glossary, it is added to {@link parentTerms}, otherwise, it is added to
      * the {@link externalParentTerms}.
      *
      * @param term Term to add as parent
@@ -320,19 +355,43 @@ public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes {
     }
 
     /**
+     * Adds the specified term info to the parent terms of this instance.
+     *
+     * <p>If the specified term is from the same glossary, it is added to {@code parentTerms}, otherwise, it is added to
+     * the {@code externalParentTerms}.
+     *
+     * @param termInfo TermInfo to add as parent
+     */
+    public void addParentTerm(TermInfo termInfo) {
+        Objects.requireNonNull(termInfo);
+        if (!Objects.equals(getVocabulary(), termInfo.getVocabulary())) {
+            if (externalParentTerms == null) {
+                setExternalParentTerms(new HashSet<>());
+            }
+            externalParentTerms.add(termInfo);
+        } else {
+            if (parentTerms == null) {
+                setParentTerms(new HashSet<>());
+            }
+            parentTerms.add(termInfo);
+        }
+    }
+
+    /**
      * Checks whether this term has a parent term in the same vocabulary.
      *
      * @return Whether this term has a parent in its vocabulary. Returns {@code false} also if this term has no parent
-     * term at all.
+     *     term at all.
      */
     public boolean hasParentInSameVocabulary() {
-        return parentTerms != null && parentTerms.stream().anyMatch(p -> p.getVocabulary().equals(getVocabulary()));
+        return parentTerms != null
+                && parentTerms.stream().anyMatch(p -> p.getVocabulary().equals(getVocabulary()));
     }
 
     /**
      * Consolidates parent and external parent terms into just parent terms.
-     * <p>
-     * This is based on the fact that external parents are a special case of parent terms (SKOS broadMatch is a
+     *
+     * <p>This is based on the fact that external parents are a special case of parent terms (SKOS broadMatch is a
      * sub-property of broader). Clients need not know about their distinction, which is important only at repository
      * level.
      *
@@ -349,11 +408,11 @@ public class Term extends AbstractTerm implements SupportsSnapshots, HasTypes {
 
     /**
      * Splits consolidated parent terms into external and (internal) parent terms.
-     * <p>
-     * This split is driven by the fact that external parents belong to a different glossary than this term and should
-     * thus be differentiated on repository level.
-     * <p>
-     * This method does the inverse of {@link #consolidateParents()}.
+     *
+     * <p>This split is driven by the fact that external parents belong to a different glossary than this term and
+     * should thus be differentiated on repository level.
+     *
+     * <p>This method does the inverse of {@link #consolidateParents()}.
      *
      * @see #consolidateParents()
      */

@@ -19,6 +19,8 @@ package cz.cvut.kbss.termit.service.business;
 
 import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.termit.dto.FullTermDtoWithAncestors;
+import cz.cvut.kbss.termit.dto.SkosCollectionDto;
+import cz.cvut.kbss.termit.dto.TermBatchEditDto;
 import cz.cvut.kbss.termit.dto.TermInfo;
 import cz.cvut.kbss.termit.dto.assignment.TermOccurrences;
 import cz.cvut.kbss.termit.dto.filter.ChangeRecordFilterDto;
@@ -47,6 +49,7 @@ import cz.cvut.kbss.termit.service.export.ExportType;
 import cz.cvut.kbss.termit.service.export.VocabularyExporters;
 import cz.cvut.kbss.termit.service.language.LanguageService;
 import cz.cvut.kbss.termit.service.repository.ChangeRecordService;
+import cz.cvut.kbss.termit.service.repository.SkosCollectionRepositoryService;
 import cz.cvut.kbss.termit.service.repository.TermRepositoryService;
 import cz.cvut.kbss.termit.service.security.authorization.TermAuthorizationService;
 import cz.cvut.kbss.termit.util.Configuration;
@@ -138,6 +141,9 @@ class TermServiceTest {
     @Mock
     private TermAuthorizationService termAuthorizationService;
 
+    @Mock
+    private SkosCollectionRepositoryService collectionRepositoryService;
+
     @InjectMocks
     private TermService sut;
 
@@ -150,9 +156,8 @@ class TermServiceTest {
 
     @Test
     void exportGlossaryGetsGlossaryExportForSpecifiedVocabularyFromExporters() {
-        final TypeAwareByteArrayResource resource = new TypeAwareByteArrayResource("test".getBytes(),
-                                                                                   ExportFormat.EXCEL.getMediaType(),
-                                                                                   ExportFormat.EXCEL.getFileExtension());
+        final TypeAwareByteArrayResource resource = new TypeAwareByteArrayResource(
+                "test".getBytes(), ExportFormat.EXCEL.getMediaType(), ExportFormat.EXCEL.getFileExtension());
         final ExportConfig exportConfig = new ExportConfig(ExportType.SKOS, ExportFormat.EXCEL.getMediaType());
         when(exporters.exportGlossary(vocabulary, exportConfig)).thenReturn(Optional.of(resource));
         final Optional<TypeAwareResource> result = sut.exportGlossary(vocabulary, exportConfig);
@@ -184,9 +189,10 @@ class TermServiceTest {
         final List<TermDto> terms = Collections.singletonList(new TermDto(Generator.generateTermWithId()));
         when(termRepositoryService.findAllRoots(eq(vocabulary), eq(Constants.DEFAULT_PAGE_SPEC), anyCollection()))
                 .thenReturn(terms);
-        final List<TermDto> result = sut.findAllRoots(vocabulary, new TermSelectionParams(
-                false, false, false, false, Constants.DEFAULT_PAGE_SPEC), Collections.emptyList()
-        );
+        final List<TermDto> result = sut.findAllRoots(
+                vocabulary,
+                new TermSelectionParams(false, false, false, false, Constants.DEFAULT_PAGE_SPEC),
+                Collections.emptyList());
         assertEquals(terms, result);
         verify(termRepositoryService).findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
     }
@@ -204,10 +210,13 @@ class TermServiceTest {
     @Test
     void getOccurrenceInfoRetrievesTermOccurrenceInfoFromRepositoryService() {
         final Term term = generateTermWithId();
-        final List<TermOccurrences> occurrences = Collections
-                .singletonList(
-                        new TermOccurrences(term.getUri(), Generator.generateUri(), "test", BigInteger.valueOf(125L),
-                                            cz.cvut.kbss.termit.util.Vocabulary.s_c_file_term_occurrence, true));
+        final List<TermOccurrences> occurrences = Collections.singletonList(new TermOccurrences(
+                term.getUri(),
+                Generator.generateUri(),
+                "test",
+                BigInteger.valueOf(125L),
+                cz.cvut.kbss.termit.util.Vocabulary.s_c_file_term_occurrence,
+                true));
         when(termOccurrenceRepositoryService.getOccurrenceInfo(term)).thenReturn(occurrences);
         final List<TermOccurrences> result = sut.getOccurrenceInfo(term);
         assertEquals(occurrences, result);
@@ -250,8 +259,9 @@ class TermServiceTest {
     void findSubTermsLoadsChildTermsOfTermUsingRepositoryService() {
         final Term parent = generateTermWithId();
         configuration.getPersistence().setLanguage("en");
-        final List<TermDto> children = IntStream.range(0, 5).mapToObj(i -> new TermDto(Generator.generateTermWithId()))
-                                                .toList();
+        final List<TermDto> children = IntStream.range(0, 5)
+                .mapToObj(i -> new TermDto(Generator.generateTermWithId()))
+                .toList();
         when(termRepositoryService.findSubTerms(parent)).thenReturn(children);
         parent.setSubTerms(children.stream().map(TermInfo::new).collect(Collectors.toSet()));
 
@@ -262,7 +272,8 @@ class TermServiceTest {
     @Test
     void existsInVocabularyChecksForLabelExistenceInVocabularyViaRepositoryService() {
         final String label = "test";
-        when(termRepositoryService.existsInVocabulary(label, vocabulary, Environment.LANGUAGE)).thenReturn(true);
+        when(termRepositoryService.existsInVocabulary(label, vocabulary, Environment.LANGUAGE))
+                .thenReturn(true);
         assertTrue(sut.existsInVocabulary(label, vocabulary, Environment.LANGUAGE));
         verify(termRepositoryService).existsInVocabulary(label, vocabulary, Environment.LANGUAGE);
     }
@@ -271,7 +282,8 @@ class TermServiceTest {
     void findAllCallsFindAllInRepositoryService() {
         final List<TermDto> terms = Collections.singletonList(new TermDto(Generator.generateTermWithId()));
         final String searchString = "test";
-        when(termRepositoryService.findAll(eq(searchString), any(Pageable.class), anyCollection())).thenReturn(terms);
+        when(termRepositoryService.findAll(eq(searchString), any(Pageable.class), anyCollection()))
+                .thenReturn(terms);
         final List<TermDto> result = sut.findAll(searchString, Constants.DEFAULT_PAGE_SPEC, Set.of());
         assertEquals(terms, result);
         verify(termRepositoryService).findAll(searchString, Constants.DEFAULT_PAGE_SPEC, Set.of());
@@ -297,17 +309,21 @@ class TermServiceTest {
         when(vocabularyService.getTransitivelyImportedVocabularies(vocabulary))
                 .thenReturn(Collections.singleton(importedVocab.getUri()));
 
-        when(termRepositoryService.findAllRootsInVocabularies(anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC), anyCollection()))
+        when(termRepositoryService.findAllRootsInVocabularies(
+                        anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC), anyCollection()))
                 .thenReturn(terms);
 
         final List<TermDto> result = sut.findAllRoots(
-                vocabulary, new TermSelectionParams(false, false, true, true, Constants.DEFAULT_PAGE_SPEC), Collections.emptyList()
-        );
+                vocabulary,
+                new TermSelectionParams(false, false, true, true, Constants.DEFAULT_PAGE_SPEC),
+                Collections.emptyList());
 
         assertEquals(terms, result);
 
-        final Set<URI> expectedVocabularies = Set.of(vocabulary.getUri(), importedVocab.getUri(), relatedVocab.getUri());
-        verify(termRepositoryService).findAllRootsInVocabularies(expectedVocabularies, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
+        final Set<URI> expectedVocabularies =
+                Set.of(vocabulary.getUri(), importedVocab.getUri(), relatedVocab.getUri());
+        verify(termRepositoryService)
+                .findAllRootsInVocabularies(expectedVocabularies, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
     }
 
     @Test
@@ -324,8 +340,8 @@ class TermServiceTest {
         final Term toAnalyze = generateTermWithId();
         when(termRepositoryService.findRequired(toAnalyze.getUri())).thenReturn(toAnalyze);
         sut.analyzeTermDefinition(toAnalyze, vocabulary.getUri());
-        verify(textAnalysisService).analyzeTermDefinition(toAnalyze, vocabulary.getUri(),
-                                                          vocabulary.getPrimaryLanguage());
+        verify(textAnalysisService)
+                .analyzeTermDefinition(toAnalyze, vocabulary.getUri(), vocabulary.getPrimaryLanguage());
     }
 
     @Test
@@ -357,8 +373,8 @@ class TermServiceTest {
         toUpdate.setDefinition(MultilingualString.create(newDefinition, Environment.LANGUAGE));
         when(termRepositoryService.update(toUpdate)).thenReturn(toUpdate);
         sut.update(toUpdate);
-        verify(textAnalysisService).analyzeTermDefinition(toUpdate, toUpdate.getVocabulary(),
-                                                          vocabulary.getPrimaryLanguage());
+        verify(textAnalysisService)
+                .analyzeTermDefinition(toUpdate, toUpdate.getVocabulary(), vocabulary.getPrimaryLanguage());
     }
 
     @Test
@@ -389,10 +405,8 @@ class TermServiceTest {
     @Test
     void setTermDefinitionReplacesExistingTermDefinition() {
         final Term term = Generator.generateTermWithId();
-        final TermDefinitionSource existingSource = new TermDefinitionSource(term.getUri(),
-                                                                             new FileOccurrenceTarget(
-                                                                                     Generator.generateFileWithId(
-                                                                                             "existing.html")));
+        final TermDefinitionSource existingSource = new TermDefinitionSource(
+                term.getUri(), new FileOccurrenceTarget(Generator.generateFileWithId("existing.html")));
         term.setDefinitionSource(existingSource);
         final TermDefinitionSource definitionSource = new TermDefinitionSource();
         definitionSource.setTarget(new FileOccurrenceTarget(Generator.generateFileWithId("test.html")));
@@ -416,8 +430,8 @@ class TermServiceTest {
         final Comment comment = new Comment();
         comment.setAsset(term.getUri());
         comment.setCreated(Utils.timestamp());
-        when(commentService.findAll(eq(term), any(Instant.class), any(Instant.class))).thenReturn(
-                Collections.singletonList(comment));
+        when(commentService.findAll(eq(term), any(Instant.class), any(Instant.class)))
+                .thenReturn(Collections.singletonList(comment));
 
         final Instant from = Constants.EPOCH_TIMESTAMP;
         final Instant to = Utils.timestamp();
@@ -472,9 +486,9 @@ class TermServiceTest {
     void updateInvokesTextAnalysisOnAllTermsInTermsVocabularyWhenLabelHasChanged() {
         final Term original = generateTermWithId(vocabulary.getUri());
         final Term update = new Term(original.getUri());
-        update.setLabel(new MultilingualString(original.getLabel().getValue()));
-        update.setDefinition(new MultilingualString(original.getDefinition().getValue()));
-        update.setDescription(new MultilingualString(original.getDescription().getValue()));
+        update.setLabel(new MultilingualString(original.getLabel()));
+        update.setDefinition(new MultilingualString(original.getDefinition()));
+        update.setDescription(new MultilingualString(original.getDescription()));
         update.setVocabulary(vocabulary.getUri());
         when(termRepositoryService.findRequired(original.getUri())).thenReturn(original);
         when(termRepositoryService.update(update)).thenReturn(update);
@@ -487,10 +501,8 @@ class TermServiceTest {
     @Test
     void removeTermDefinitionSourceRemovesOccurrenceRepresentingSourceOfDefinitionOfSpecifiedTerm() {
         final Term term = generateTermWithId();
-        final TermDefinitionSource defSource = new TermDefinitionSource(term.getUri(),
-                                                                        new FileOccurrenceTarget(
-                                                                                Generator.generateFileWithId(
-                                                                                        "test.html")));
+        final TermDefinitionSource defSource = new TermDefinitionSource(
+                term.getUri(), new FileOccurrenceTarget(Generator.generateFileWithId("test.html")));
         defSource.setUri(Generator.generateUri());
         term.setDefinitionSource(defSource);
 
@@ -530,11 +542,12 @@ class TermServiceTest {
         final Term term = generateTermWithId();
         term.setSubTerms(Set.of(Generator.generateTermInfoWithId(), Generator.generateTermInfoWithId()));
         final List<RdfsResource> states = Stream.of(Generator.TERM_STATES)
-                                                .map(uri -> new RdfsResource(uri, MultilingualString.create(
-                                                        "State " + Generator.randomInt(0, 100), Environment.LANGUAGE),
-                                                                             null,
-                                                                             cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
-                                                .collect(Collectors.toList());
+                .map(uri -> new RdfsResource(
+                        uri,
+                        MultilingualString.create("State " + Generator.randomInt(0, 100), Environment.LANGUAGE),
+                        null,
+                        cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
+                .collect(Collectors.toList());
         final RdfsResource terminalState = states.get(states.size() - 1);
         terminalState.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_terminal_term_state);
         assertThat(term.getSubTerms().size(), lessThan(Generator.TERM_STATES.length));
@@ -553,11 +566,12 @@ class TermServiceTest {
         final Term term = generateTermWithId();
         term.setSubTerms(Set.of(Generator.generateTermInfoWithId(), Generator.generateTermInfoWithId()));
         final List<RdfsResource> states = Stream.of(Generator.TERM_STATES)
-                                                .map(uri -> new RdfsResource(uri, MultilingualString.create(
-                                                        "State " + Generator.randomInt(0, 100), Environment.LANGUAGE),
-                                                                             null,
-                                                                             cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
-                                                .collect(Collectors.toList());
+                .map(uri -> new RdfsResource(
+                        uri,
+                        MultilingualString.create("State " + Generator.randomInt(0, 100), Environment.LANGUAGE),
+                        null,
+                        cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
+                .collect(Collectors.toList());
         final RdfsResource terminalState = states.get(states.size() - 1);
         terminalState.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_terminal_term_state);
         when(languageService.getTermStates()).thenReturn(states);
@@ -644,9 +658,9 @@ class TermServiceTest {
         final Term original = generateTermWithId(vocabulary.getUri());
         when(termRepositoryService.findRequired(original.getUri())).thenReturn(original);
         final Term update = new Term(original.getUri());
-        update.setLabel(new MultilingualString(original.getLabel().getValue()));
-        update.setDefinition(new MultilingualString(original.getDefinition().getValue()));
-        update.setDescription(new MultilingualString(original.getDescription().getValue()));
+        update.setLabel(new MultilingualString(original.getLabel()));
+        update.setDefinition(new MultilingualString(original.getDefinition()));
+        update.setDescription(new MultilingualString(original.getDescription()));
         update.setVocabulary(vocabulary.getUri());
         update.setState(Generator.randomItem(Generator.TERM_STATES));
         when(termRepositoryService.update(update)).thenReturn(update);
@@ -657,12 +671,55 @@ class TermServiceTest {
     }
 
     @Test
+    void batchEditUpdatesTermsWithNewProperties() {
+        final Term term1 = Generator.generateTermWithId();
+        final Term term2 = Generator.generateTermWithId();
+        final TermBatchEditDto dto = new TermBatchEditDto();
+        dto.setTargetTerms(Set.of(term1.getUri(), term2.getUri()));
+        final String newType = "http://example.org/type";
+        dto.setTypes(Set.of(newType));
+        final TermInfo exactMatch = Generator.generateTermInfoWithId();
+        dto.setExactMatchTerms(Set.of(exactMatch.getUri()));
+        final TermInfo parent = Generator.generateTermInfoWithId();
+        parent.setVocabulary(Generator.generateUri());
+        dto.setParentTerms(Set.of(parent.getUri()));
+
+        when(termRepositoryService.findRequired(term1.getUri())).thenReturn(term1);
+        when(termRepositoryService.findRequired(term2.getUri())).thenReturn(term2);
+        when(termRepositoryService.findRequiredTermInfo(exactMatch.getUri())).thenReturn(exactMatch);
+        when(termRepositoryService.findRequiredTermInfo(parent.getUri())).thenReturn(parent);
+
+        sut.batchEdit(vocabulary, dto);
+
+        assertTrue(term1.getTypes().contains(newType));
+        assertTrue(term1.getExactMatchTerms().contains(exactMatch));
+        assertTrue(term1.hasParentInSameVocabulary()
+                || (term1.getExternalParentTerms() != null
+                        && !term1.getExternalParentTerms().isEmpty()));
+        verify(termRepositoryService).update(term1);
+        verify(termRepositoryService).update(term2);
+    }
+
+    @Test
+    void batchEditDoesNotCallUpdateIfNoPropertiesChanged() {
+        final Term term = Generator.generateTermWithId();
+        final TermBatchEditDto dto = new TermBatchEditDto();
+        dto.setTargetTerms(Set.of(term.getUri()));
+
+        when(termRepositoryService.findRequired(term.getUri())).thenReturn(term);
+        sut.batchEdit(vocabulary, dto);
+
+        verify(termRepositoryService, never()).update(term);
+    }
+
+    @Test
     void persistRootSetsInitialStateOfPersistedInstance() {
         final Term toPersist = Generator.generateTerm();
-        final RdfsResource initialState = new RdfsResource(Generator.TERM_STATES[0],
-                                                           MultilingualString.create("Initial", Environment.LANGUAGE),
-                                                           null,
-                                                           cz.cvut.kbss.termit.util.Vocabulary.s_c_initial_term_state);
+        final RdfsResource initialState = new RdfsResource(
+                Generator.TERM_STATES[0],
+                MultilingualString.create("Initial", Environment.LANGUAGE),
+                null,
+                cz.cvut.kbss.termit.util.Vocabulary.s_c_initial_term_state);
         when(languageService.getInitialTermState()).thenReturn(Optional.of(initialState));
 
         sut.persistRoot(toPersist, vocabulary);
@@ -674,10 +731,11 @@ class TermServiceTest {
     void persistChildSetsInitialStateOfPersistedInstance() {
         final Term parent = Generator.generateTermWithId(vocabulary.getUri());
         final Term toPersist = Generator.generateTerm();
-        final RdfsResource initialState = new RdfsResource(Generator.TERM_STATES[0],
-                                                           MultilingualString.create("Initial", Environment.LANGUAGE),
-                                                           null,
-                                                           cz.cvut.kbss.termit.util.Vocabulary.s_c_initial_term_state);
+        final RdfsResource initialState = new RdfsResource(
+                Generator.TERM_STATES[0],
+                MultilingualString.create("Initial", Environment.LANGUAGE),
+                null,
+                cz.cvut.kbss.termit.util.Vocabulary.s_c_initial_term_state);
         when(languageService.getInitialTermState()).thenReturn(Optional.of(initialState));
 
         sut.persistChild(toPersist, parent);
@@ -690,11 +748,12 @@ class TermServiceTest {
         final Term term = generateTermWithId();
         term.setSubTerms(Set.of(Generator.generateTermInfoWithId(), Generator.generateTermInfoWithId()));
         final List<RdfsResource> states = Stream.of(Generator.TERM_STATES)
-                                                .map(uri -> new RdfsResource(uri, MultilingualString.create(
-                                                        "State " + Generator.randomInt(0, 100), Environment.LANGUAGE),
-                                                                             null,
-                                                                             cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
-                                                .collect(Collectors.toList());
+                .map(uri -> new RdfsResource(
+                        uri,
+                        MultilingualString.create("State " + Generator.randomInt(0, 100), Environment.LANGUAGE),
+                        null,
+                        cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
+                .collect(Collectors.toList());
         final RdfsResource terminalState = states.get(states.size() - 1);
         terminalState.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_terminal_term_state);
         assertThat(term.getSubTerms().size(), lessThan(Generator.TERM_STATES.length));
@@ -704,8 +763,8 @@ class TermServiceTest {
             it.next().setState(Generator.TERM_STATES[i++]);
         }
         final Term original = new Term(term.getUri());
-        original.setLabel(new MultilingualString(term.getLabel().getValue()));
-        original.setDefinition(new MultilingualString(term.getDefinition().getValue()));
+        original.setLabel(new MultilingualString(term.getLabel()));
+        original.setDefinition(new MultilingualString(term.getDefinition()));
         original.setSubTerms(term.getSubTerms().stream().map(TermInfo::new).collect(Collectors.toSet()));
         term.setState(terminalState.getUri());
 
@@ -717,8 +776,8 @@ class TermServiceTest {
 
     @ParameterizedTest
     @MethodSource("findAllParams")
-    void findAllInvokesCorrectRepositoryServiceMethodBasedOnParams(TermSelectionParams params,
-                                                                   BiConsumer<TermRepositoryService, Vocabulary> verifier) {
+    void findAllInvokesCorrectRepositoryServiceMethodBasedOnParams(
+            TermSelectionParams params, BiConsumer<TermRepositoryService, Vocabulary> verifier) {
         sut.findAll(vocabulary, params);
         verifier.accept(termRepositoryService, vocabulary);
     }
@@ -773,7 +832,6 @@ class TermServiceTest {
         verify(termRepositoryService).findWithAllAncestors(eq(Set.of()));
     }
 
-
     @Test
     void resolveAllAncestorsResolvesFullAncestorsChainUsingDirectAncestorIdentifiersOfTerm() {
         final Term term = generateTermWithId(vocabulary.getUri());
@@ -787,7 +845,8 @@ class TermServiceTest {
         final TermInfoWithParents resolvedParentTwo = new TermInfoWithParents();
         resolvedParentTwo.setUri(directParentTwo.getUri());
         final Set<TermInfoWithParents> fullParents = Set.of(resolvedParentOne, resolvedParentTwo);
-        when(termRepositoryService.findWithAllAncestors(directParentIdentifiers)).thenReturn(fullParents);
+        when(termRepositoryService.findWithAllAncestors(directParentIdentifiers))
+                .thenReturn(fullParents);
 
         final FullTermDtoWithAncestors result = sut.resolveAllAncestors(term);
 
@@ -808,34 +867,44 @@ class TermServiceTest {
         verify(termAuthorizationService).removeUnauthorizedTermsAndAncestors(notNull());
     }
 
-
     static Stream<Arguments> findAllParams() {
         return Stream.of(
-                Arguments.of(new TermSelectionParams(false, false, false, false, PageRequest.of(5, 10)),
-                        (BiConsumer<TermRepositoryService, Vocabulary>) (repositoryService, vocabulary) -> verify(
-                                repositoryService).findAll(vocabulary, PageRequest.of(5, 10))),
-                Arguments.of(new TermSelectionParams(true, false, false, false, Constants.DEFAULT_PAGE_SPEC),
-                        (BiConsumer<TermRepositoryService, Vocabulary>) (repositoryService, vocabulary) -> verify(
-                                repositoryService).findAllFlat(vocabulary, Constants.DEFAULT_PAGE_SPEC)),
-                Arguments.of(new TermSelectionParams(false, true, false, false, Constants.DEFAULT_PAGE_SPEC),
-                        (BiConsumer<TermRepositoryService, Vocabulary>) (repositoryService, vocabulary) -> verify(
-                                repositoryService).findAllFull(vocabulary, Constants.DEFAULT_PAGE_SPEC)),
-                Arguments.of(new TermSelectionParams(true, false, true, false, Constants.DEFAULT_PAGE_SPEC),
-                        (BiConsumer<TermRepositoryService, Vocabulary>) (repositoryService, vocabulary) -> verify(
-                                repositoryService).findAllFlatInVocabularies(anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
-                Arguments.of(new TermSelectionParams(false, false, false, true, Constants.DEFAULT_PAGE_SPEC),
-                        (BiConsumer<TermRepositoryService, Vocabulary>) (repositoryService, vocabulary) -> verify(
-                                repositoryService).findAllInVocabularies(anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
-                Arguments.of(new TermSelectionParams(true, false, false, true, Constants.DEFAULT_PAGE_SPEC),
-                        (BiConsumer<TermRepositoryService, Vocabulary>) (repositoryService, vocabulary) -> verify(
-                                repositoryService).findAllFlatInVocabularies(anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC)))
-        );
+                Arguments.of(new TermSelectionParams(false, false, false, false, PageRequest.of(5, 10)), (BiConsumer<
+                                TermRepositoryService, Vocabulary>)
+                        (repositoryService, vocabulary) ->
+                                verify(repositoryService).findAll(vocabulary, PageRequest.of(5, 10), null)),
+                Arguments.of(
+                        new TermSelectionParams(true, false, false, false, Constants.DEFAULT_PAGE_SPEC),
+                        (BiConsumer<TermRepositoryService, Vocabulary>)
+                                (repositoryService, vocabulary) -> verify(repositoryService)
+                                        .findAllFlat(vocabulary, Constants.DEFAULT_PAGE_SPEC, null, List.of())),
+                Arguments.of(
+                        new TermSelectionParams(false, true, false, false, Constants.DEFAULT_PAGE_SPEC),
+                        (BiConsumer<TermRepositoryService, Vocabulary>) (repositoryService, vocabulary) ->
+                                verify(repositoryService).findAllFull(vocabulary, Constants.DEFAULT_PAGE_SPEC, null)),
+                Arguments.of(
+                        new TermSelectionParams(true, false, true, false, Constants.DEFAULT_PAGE_SPEC),
+                        (BiConsumer<TermRepositoryService, Vocabulary>)
+                                (repositoryService, vocabulary) -> verify(repositoryService)
+                                        .findAllFlatInVocabularies(
+                                                anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC), eq(List.of()))),
+                Arguments.of(
+                        new TermSelectionParams(false, false, false, true, Constants.DEFAULT_PAGE_SPEC),
+                        (BiConsumer<TermRepositoryService, Vocabulary>)
+                                (repositoryService, vocabulary) -> verify(repositoryService)
+                                        .findAllInVocabularies(anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
+                Arguments.of(
+                        new TermSelectionParams(true, false, false, true, Constants.DEFAULT_PAGE_SPEC),
+                        (BiConsumer<TermRepositoryService, Vocabulary>)
+                                (repositoryService, vocabulary) -> verify(repositoryService)
+                                        .findAllFlatInVocabularies(
+                                                anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC), eq(List.of()))));
     }
 
     @ParameterizedTest
     @MethodSource("findAllWithSearchStringParams")
-    void findAllWithSearchStringInvokesCorrectRepositoryServiceMethodBasedOnParams(TermSelectionParams params,
-                                                                                   TriConsumer<TermRepositoryService, String, Vocabulary> verifier) {
+    void findAllWithSearchStringInvokesCorrectRepositoryServiceMethodBasedOnParams(
+            TermSelectionParams params, TriConsumer<TermRepositoryService, String, Vocabulary> verifier) {
         final String searchString = "test";
         sut.findAll(searchString, vocabulary, params);
         verifier.accept(termRepositoryService, searchString, vocabulary);
@@ -843,24 +912,62 @@ class TermServiceTest {
 
     static Stream<Arguments> findAllWithSearchStringParams() {
         return Stream.of(
-                Arguments.of(new TermSelectionParams(false, false, false, false, PageRequest.of(5, 10)),
-                        (TriConsumer<TermRepositoryService, String, Vocabulary>) (repositoryService, searchString, vocabulary) -> verify(
-                                repositoryService).findAll(searchString, vocabulary, PageRequest.of(5, 10))),
-                Arguments.of(new TermSelectionParams(true, false, false, false, Constants.DEFAULT_PAGE_SPEC),
-                        (TriConsumer<TermRepositoryService, String, Vocabulary>) (repositoryService, searchString, vocabulary) -> verify(
-                                repositoryService).findAllFlat(searchString, vocabulary, Constants.DEFAULT_PAGE_SPEC)),
-                Arguments.of(new TermSelectionParams(false, true, false, false, Constants.DEFAULT_PAGE_SPEC),
-                        (TriConsumer<TermRepositoryService, String, Vocabulary>) (repositoryService, searchString, vocabulary) -> verify(
-                                repositoryService).findAllFull(searchString, vocabulary, Constants.DEFAULT_PAGE_SPEC)),
-                Arguments.of(new TermSelectionParams(true, false, true, false, Constants.DEFAULT_PAGE_SPEC),
-                        (TriConsumer<TermRepositoryService, String, Vocabulary>) (repositoryService, searchString, vocabulary) -> verify(
-                                repositoryService).findAllFlatInVocabularies(eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
-                Arguments.of(new TermSelectionParams(false, false, false, true, Constants.DEFAULT_PAGE_SPEC),
-                        (TriConsumer<TermRepositoryService, String, Vocabulary>) (repositoryService, searchString, vocabulary) -> verify(
-                                repositoryService).findAllInVocabularies(eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
-                Arguments.of(new TermSelectionParams(true, false, false, true, Constants.DEFAULT_PAGE_SPEC),
-                        (TriConsumer<TermRepositoryService, String, Vocabulary>) (repositoryService, searchString, vocabulary) -> verify(
-                                repositoryService).findAllFlatInVocabularies(eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC)))
-        );
+                Arguments.of(new TermSelectionParams(false, false, false, false, PageRequest.of(5, 10)), (TriConsumer<
+                                TermRepositoryService, String, Vocabulary>)
+                        (repositoryService, searchString, vocabulary) ->
+                                verify(repositoryService).findAll(searchString, vocabulary, PageRequest.of(5, 10))),
+                Arguments.of(
+                        new TermSelectionParams(true, false, false, false, Constants.DEFAULT_PAGE_SPEC),
+                        (TriConsumer<TermRepositoryService, String, Vocabulary>)
+                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                        .findAllFlat(searchString, vocabulary, Constants.DEFAULT_PAGE_SPEC)),
+                Arguments.of(
+                        new TermSelectionParams(false, true, false, false, Constants.DEFAULT_PAGE_SPEC),
+                        (TriConsumer<TermRepositoryService, String, Vocabulary>)
+                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                        .findAllFull(searchString, vocabulary, Constants.DEFAULT_PAGE_SPEC)),
+                Arguments.of(
+                        new TermSelectionParams(true, false, true, false, Constants.DEFAULT_PAGE_SPEC),
+                        (TriConsumer<TermRepositoryService, String, Vocabulary>)
+                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                        .findAllFlatInVocabularies(
+                                                eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
+                Arguments.of(
+                        new TermSelectionParams(false, false, false, true, Constants.DEFAULT_PAGE_SPEC),
+                        (TriConsumer<TermRepositoryService, String, Vocabulary>)
+                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                        .findAllInVocabularies(
+                                                eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
+                Arguments.of(
+                        new TermSelectionParams(true, false, false, true, Constants.DEFAULT_PAGE_SPEC),
+                        (TriConsumer<TermRepositoryService, String, Vocabulary>)
+                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                        .findAllFlatInVocabularies(
+                                                eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))));
+    }
+
+    @Test
+    void findAllCollectionsWithTermMapsPartialDtoToFullDtos() {
+        final TermInfo info = Generator.generateTermInfoWithId();
+        final List<SkosCollectionDto> partials = Stream.of(Generator.generateTermCollection(vocabulary))
+                .map(dtoMapper::skosCollectionToDto)
+                .toList();
+        final List<SkosCollectionDto> fullDtos = Stream.of(Generator.generateTermCollection(vocabulary))
+                .map(dtoMapper::skosCollectionToDto)
+                .toList();
+        when(collectionRepositoryService.findCollectionDtosWithMember(info.getUri()))
+                .thenReturn(partials);
+        when(collectionRepositoryService.findDto(any())).then(answer -> {
+            URI uri = answer.getArgument(0);
+            SkosCollectionDto partial = partials.stream()
+                    .filter(dto -> dto.getUri().equals(uri))
+                    .findAny()
+                    .orElseThrow();
+            int index = partials.indexOf(partial);
+            return Optional.of(fullDtos.get(index));
+        });
+
+        final List<SkosCollectionDto> result = sut.findAllCollectionsWithTerm(info);
+        assertEquals(fullDtos, result);
     }
 }

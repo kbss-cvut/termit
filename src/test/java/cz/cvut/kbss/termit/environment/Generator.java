@@ -20,10 +20,14 @@ package cz.cvut.kbss.termit.environment;
 import cz.cvut.kbss.jopa.model.EntityManager;
 import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.jopa.vocabulary.RDFS;
+import cz.cvut.kbss.jopa.vocabulary.SKOS;
+import cz.cvut.kbss.jopa.vocabulary.XSD;
+import cz.cvut.kbss.termit.dto.CustomAttributesProfile;
 import cz.cvut.kbss.termit.dto.Snapshot;
 import cz.cvut.kbss.termit.dto.TermInfo;
 import cz.cvut.kbss.termit.model.AbstractTerm;
 import cz.cvut.kbss.termit.model.Asset;
+import cz.cvut.kbss.termit.model.CustomAttribute;
 import cz.cvut.kbss.termit.model.PersonalAccessToken;
 import cz.cvut.kbss.termit.model.Term;
 import cz.cvut.kbss.termit.model.User;
@@ -45,11 +49,15 @@ import cz.cvut.kbss.termit.model.assignment.TermOccurrence;
 import cz.cvut.kbss.termit.model.changetracking.AbstractChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.PersistChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.UpdateChangeRecord;
+import cz.cvut.kbss.termit.model.collection.OrderedTermCollection;
+import cz.cvut.kbss.termit.model.collection.SkosCollection;
+import cz.cvut.kbss.termit.model.collection.TermCollection;
 import cz.cvut.kbss.termit.model.comment.Comment;
 import cz.cvut.kbss.termit.model.resource.Document;
 import cz.cvut.kbss.termit.model.resource.File;
 import cz.cvut.kbss.termit.model.resource.Resource;
 import cz.cvut.kbss.termit.model.selector.TextQuoteSelector;
+import cz.cvut.kbss.termit.model.util.HasIdentifier;
 import cz.cvut.kbss.termit.service.IdentifierResolver;
 import cz.cvut.kbss.termit.util.Utils;
 import org.eclipse.rdf4j.model.ValueFactory;
@@ -59,9 +67,11 @@ import org.eclipse.rdf4j.repository.RepositoryConnection;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -71,10 +81,10 @@ import java.util.stream.IntStream;
 
 public class Generator {
 
-    public static URI[] TERM_STATES = new URI[]{
-            URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/new-term"),
-            URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/published-term"),
-            URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/cancelled-term")
+    public static URI[] TERM_STATES = new URI[] {
+        URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/new-term"),
+        URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/published-term"),
+        URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/cancelled-term")
     };
 
     private static final Random random = new Random();
@@ -89,7 +99,18 @@ public class Generator {
      * @return Random URI
      */
     public static URI generateUri() {
-        return URI.create(Environment.BASE_URI + "/randomInstance" + randomInt());
+        return generateUri(Environment.BASE_URI);
+    }
+
+    /**
+     * Generates a (pseudo) random URI within the given namespace.
+     *
+     * @param namespace the namespace of the generated URI
+     * @return Random URI with the given namespace
+     */
+    public static URI generateUri(String namespace) {
+        return URI.create(
+                IdentifierResolver.ensureNamespaceSeparatorTermination(namespace) + "randomInstance" + randomInt());
     }
 
     /**
@@ -118,8 +139,8 @@ public class Generator {
 
     /**
      * Generates a (pseudo) random integer.
-     * <p>
-     * This version has no bounds (aside from the integer range), so the returned number may be negative or zero.
+     *
+     * <p>This version has no bounds (aside from the integer range), so the returned number may be negative or zero.
      *
      * @return Randomly generated integer
      * @see #randomInt(int, int)
@@ -130,8 +151,8 @@ public class Generator {
 
     /**
      * Generates a (pseudo)random index of an element in the collection.
-     * <p>
-     * I.e. the returned number is in the interval <0, col.size()).
+     *
+     * <p>I.e. the returned number is in the interval <0, col.size()).
      *
      * @param col The collection
      * @return Random index
@@ -144,8 +165,8 @@ public class Generator {
 
     /**
      * Generates a (pseudo)random index of an element in the array.
-     * <p>
-     * I.e. the returned number is in the interval <0, arr.length).
+     *
+     * <p>I.e. the returned number is in the interval <0, arr.length).
      *
      * @param arr The array
      * @return Random index
@@ -169,6 +190,7 @@ public class Generator {
 
     /**
      * Returns a (pseudo)random element from the specified list.
+     *
      * @param lst List to select random element from
      * @return Element from the list
      * @param <T> Element type
@@ -188,8 +210,8 @@ public class Generator {
 
     /**
      * Creates a random instance of {@link User}.
-     * <p>
-     * The instance has no identifier set.
+     *
+     * <p>The instance has no identifier set.
      *
      * @return New {@code User} instance
      * @see #generateUserWithId()
@@ -205,8 +227,8 @@ public class Generator {
 
     /**
      * Creates a random instance of {@link User} with a generated identifier.
-     * <p>
-     * The presence of identifier is the only difference between this method and {@link #generateUser()}.
+     *
+     * <p>The presence of identifier is the only difference between this method and {@link #generateUser()}.
      *
      * @return New {@code User} instance
      */
@@ -217,8 +239,7 @@ public class Generator {
     }
 
     /**
-     * Generates a random {@link UserAccount} instance, initialized with first name, last name, username and
-     * identifier.
+     * Generates a random {@link UserAccount} instance, initialized with first name, last name, username and identifier.
      *
      * @return A new {@code UserAccount} instance
      */
@@ -245,19 +266,21 @@ public class Generator {
     }
 
     /**
-     * Generates a {@link cz.cvut.kbss.termit.model.Vocabulary} instance with a name, an empty glossary, a model
-     * and {@link Environment#LANGUAGE} as the primary language.
+     * Generates a {@link cz.cvut.kbss.termit.model.Vocabulary} instance with a name, an empty glossary, a model and
+     * {@link Environment#LANGUAGE} as the primary language.
      *
      * @return New {@code Vocabulary} instance
      */
     public static cz.cvut.kbss.termit.model.Vocabulary generateVocabulary() {
-        final cz.cvut.kbss.termit.model.Vocabulary vocabulary =
-                new cz.cvut.kbss.termit.model.Vocabulary();
+        final cz.cvut.kbss.termit.model.Vocabulary vocabulary = new cz.cvut.kbss.termit.model.Vocabulary();
         final String primaryLanguage = Environment.LANGUAGE;
         vocabulary.setPrimaryLanguage(primaryLanguage);
         vocabulary.setLabel(MultilingualString.create("Vocabulary" + randomInt(), primaryLanguage));
         vocabulary.setDescription(MultilingualString.create(
                 "Description of vocabulary " + vocabulary.getPrimaryLabel(), primaryLanguage));
+        vocabulary.setRootTerms(new HashSet<>());
+        vocabulary.setPreferredNamespaceUri(
+                IdentifierResolver.ensureNamespaceSeparatorTermination(Environment.BASE_URI));
         return vocabulary;
     }
 
@@ -288,9 +311,8 @@ public class Generator {
     public static Term generateTerm() {
         final Term term = new Term();
         term.setLabel(MultilingualString.create("Term" + randomInt(), Environment.LANGUAGE));
-        term.setDefinition(MultilingualString
-                                   .create("Normative definition of term " + term.getLabel().get(Environment.LANGUAGE),
-                                           Environment.LANGUAGE));
+        term.setDefinition(MultilingualString.create(
+                "Normative definition of term " + term.getLabel().get(Environment.LANGUAGE), Environment.LANGUAGE));
         term.setDescription(MultilingualString.create("Comment" + randomInt(), Environment.LANGUAGE));
         term.setPrimaryLanguage(Environment.LANGUAGE);
         if (Generator.randomBoolean()) {
@@ -319,8 +341,7 @@ public class Generator {
     }
 
     public static List<Term> generateTermsWithIds(int count) {
-        return IntStream.range(0, count).mapToObj(i -> generateTermWithId())
-                        .collect(Collectors.toList());
+        return IntStream.range(0, count).mapToObj(_ -> generateTermWithId()).collect(Collectors.toList());
     }
 
     public static Resource generateResource() {
@@ -379,19 +400,18 @@ public class Generator {
 
     /**
      * Generates a list of change records for the specified asset.
-     * <p>
-     * The list contains one persist record and several update records.
+     *
+     * <p>The list contains one persist record and several update records.
      *
      * @param asset Asset to generate change records for
-     * @param user  Author of the changes
+     * @param user Author of the changes
      * @return List of change records
      */
     public static List<AbstractChangeRecord> generateChangeRecords(Asset<?> asset, User user) {
         final PersistChangeRecord persistRecord = generatePersistChange(asset);
         final List<AbstractChangeRecord> result =
-                IntStream.range(0, 5).mapToObj(i -> generateUpdateChange(asset))
-                         .collect(Collectors.toList());
-        result.add(0, persistRecord);
+                IntStream.range(0, 5).mapToObj(_ -> generateUpdateChange(asset)).collect(Collectors.toList());
+        result.addFirst(persistRecord);
         if (user != null) {
             result.forEach(r -> r.setAuthor(user));
         }
@@ -424,7 +444,7 @@ public class Generator {
      * @return a list of comments
      */
     public static List<Comment> generateComments(Term term) {
-        return IntStream.range(0, 5).mapToObj(i -> generateComment(null, term)).collect(Collectors.toList());
+        return IntStream.range(0, 5).mapToObj(_ -> generateComment(null, term)).collect(Collectors.toList());
     }
 
     public static TermOccurrence generateTermOccurrence(Term term, Asset<?> target, boolean suggested) {
@@ -445,8 +465,8 @@ public class Generator {
 
     public static Snapshot generateSnapshot(Asset<?> asset) {
         final Instant timestamp = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        final URI uri = URI.create(
-                asset.getUri().toString() + "/version/" + timestamp.toString().replace(":", "").replace(" ", ""));
+        final URI uri = URI.create(asset.getUri().toString() + "/version/"
+                + timestamp.toString().replace(":", "").replace(" ", ""));
         final String type;
         if (asset instanceof Vocabulary) {
             type = cz.cvut.kbss.termit.util.Vocabulary.s_c_version_of_vocabulary;
@@ -458,16 +478,18 @@ public class Generator {
         return new Snapshot(uri, timestamp, asset.getUri(), type);
     }
 
-    public static void simulateInferredSkosRelationship(AbstractTerm source, Collection<? extends AbstractTerm> related,
-                                                        String relationship, EntityManager em) {
+    public static void simulateInferredRelationship(
+            AbstractTerm source, Collection<? extends AbstractTerm> related, String relationship, EntityManager em) {
         final Repository repo = em.unwrap(Repository.class);
         try (final RepositoryConnection conn = repo.getConnection()) {
             final ValueFactory vf = conn.getValueFactory();
             conn.begin();
             for (AbstractTerm r : related) {
                 // Don't put it into any specific context to make it look like inference
-                conn.add(vf.createIRI(r.getUri().toString()), vf.createIRI(relationship),
-                         vf.createIRI(source.getUri().toString()));
+                conn.add(
+                        vf.createIRI(r.getUri().toString()),
+                        vf.createIRI(relationship),
+                        vf.createIRI(source.getUri().toString()));
             }
             conn.commit();
         }
@@ -475,8 +497,7 @@ public class Generator {
 
     public static UserGroup generateUserGroup() {
         final UserGroup group = new UserGroup();
-        group.setUri(
-                IdentifierResolver.generateSyntheticIdentifier(cz.cvut.kbss.termit.util.Vocabulary.s_c_Usergroup));
+        group.setUri(IdentifierResolver.generateSyntheticIdentifier(cz.cvut.kbss.termit.util.Vocabulary.s_c_Usergroup));
         group.setLabel(UserGroup.class.getSimpleName() + Generator.randomInt());
         return group;
     }
@@ -492,21 +513,23 @@ public class Generator {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static List<AccessControlRecord<?>> generateAccessControlRecords() {
-        final List<AccessControlRecord<?>> result = IntStream.range(0, 5).mapToObj(i -> {
-            final AccessControlRecord r;
-            int maxAccessLevel = AccessLevel.values().length; // exclusive
-            if (Generator.randomBoolean()) {
-                r = new UserAccessControlRecord();
-                r.setHolder(Generator.generateUserWithId());
-            } else {
-                r = new UserGroupAccessControlRecord();
-                r.setHolder(generateUserGroup());
-                maxAccessLevel = AccessLevel.SECURITY.ordinal();
-            }
-            r.setUri(Generator.generateUri());
-            r.setAccessLevel(AccessLevel.values()[Generator.randomInt(0, maxAccessLevel)]);
-            return (AccessControlRecord<?>) r;
-        }).collect(Collectors.toList());
+        final List<AccessControlRecord<?>> result = IntStream.range(0, 5)
+                .mapToObj(_ -> {
+                    final AccessControlRecord r;
+                    int maxAccessLevel = AccessLevel.values().length; // exclusive
+                    if (Generator.randomBoolean()) {
+                        r = new UserAccessControlRecord();
+                        r.setHolder(Generator.generateUserWithId());
+                    } else {
+                        r = new UserGroupAccessControlRecord();
+                        r.setHolder(generateUserGroup());
+                        maxAccessLevel = AccessLevel.SECURITY.ordinal();
+                    }
+                    r.setUri(Generator.generateUri());
+                    r.setAccessLevel(AccessLevel.values()[Generator.randomInt(0, maxAccessLevel)]);
+                    return (AccessControlRecord<?>) r;
+                })
+                .collect(Collectors.toList());
 
         final RoleAccessControlRecord fr = new RoleAccessControlRecord();
         final UserRole fullRole = new UserRole(cz.cvut.kbss.termit.security.model.UserRole.FULL_USER);
@@ -530,30 +553,39 @@ public class Generator {
     }
 
     /**
-     * Generates {@link File Files} with different modification and last backup timestamps.
-     * Generated files are linked to the provided document.
+     * Generates {@link File Files} with different modification and last backup timestamps. Generated files are linked
+     * to the provided document.
+     *
      * @param document the document to which the files should be added
      * @return generated files
      */
     public static List<File> generateDocumentFilesWithBackupTimestamps(Document document) {
         Instant now = Instant.now().minusSeconds(1);
-        return Map.of(now.minus(25, ChronoUnit.HOURS), now.minus(24, ChronoUnit.HOURS),
-                   now.minus(23, ChronoUnit.HOURS), now.minus(25, ChronoUnit.HOURS),
-                   now.minusSeconds(10), now.minus(1, ChronoUnit.MINUTES),
-                   Instant.EPOCH, now.minus(5, ChronoUnit.DAYS))
-                .entrySet().stream().map(entry -> {
-               final Instant modified = entry.getKey();
-               final Instant lastBackup = entry.getValue();
+        return Map.of(
+                        now.minus(25, ChronoUnit.HOURS),
+                        now.minus(24, ChronoUnit.HOURS),
+                        now.minus(23, ChronoUnit.HOURS),
+                        now.minus(25, ChronoUnit.HOURS),
+                        now.minusSeconds(10),
+                        now.minus(1, ChronoUnit.MINUTES),
+                        Instant.EPOCH,
+                        now.minus(5, ChronoUnit.DAYS))
+                .entrySet()
+                .stream()
+                .map(entry -> {
+                    final Instant modified = entry.getKey();
+                    final Instant lastBackup = entry.getValue();
 
-               File file = new File();
-               file.setLabel("documentFile" + randomInt());
-               document.addFile(file);
-               file.setDocument(document);
-               file.setUri(Generator.generateUri());
-               file.setModified(modified);
-               file.setLastBackup(lastBackup);
-               return file;
-           }).toList();
+                    File file = new File();
+                    file.setLabel("documentFile" + randomInt());
+                    document.addFile(file);
+                    file.setDocument(document);
+                    file.setUri(Generator.generateUri());
+                    file.setModified(modified);
+                    file.setLastBackup(lastBackup);
+                    return file;
+                })
+                .toList();
     }
 
     public static PersonalAccessToken generatePersonalAccessToken(UserAccount owner) {
@@ -562,5 +594,66 @@ public class Generator {
         token.setOwner(owner);
         token.setCreated(Utils.timestamp());
         return token;
+    }
+
+    public static void populateSkosCollection(SkosCollection<?> skosCollection) {
+        skosCollection.setUri(generateUri());
+        final MultilingualString label =
+                MultilingualString.create("SKOS collection-" + randomInt(), Environment.LANGUAGE);
+        skosCollection.setLabel(label);
+        final MultilingualString description = MultilingualString.create(
+                "description of collection " + label.get(Environment.LANGUAGE), Environment.LANGUAGE);
+        skosCollection.setDescription(description);
+        skosCollection.setPrimaryLanguage(Environment.LANGUAGE);
+        skosCollection.setProperties(new HashMap<>());
+    }
+
+    public static TermCollection generateTermCollection(Vocabulary vocabulary, Collection<Term> members) {
+        final TermCollection collection = new TermCollection();
+        populateSkosCollection(collection);
+        collection.setMembers(members.stream().map(HasIdentifier::getUri).collect(Collectors.toSet()));
+        members.forEach(t -> t.setVocabulary(vocabulary.getUri()));
+        collection.setVocabulary(vocabulary.getUri());
+        return collection;
+    }
+
+    public static TermCollection generateTermCollection(Vocabulary vocabulary) {
+        return generateTermCollection(vocabulary, generateTermsWithIds(5));
+    }
+
+    public static OrderedTermCollection generateOrderedTermCollection(Vocabulary vocabulary, Collection<Term> members) {
+        final OrderedTermCollection collection = new OrderedTermCollection();
+        populateSkosCollection(collection);
+        collection.setMembers(
+                members.stream().map(HasIdentifier::getUri).collect(Collectors.toCollection(ArrayList::new)));
+        members.forEach(t -> t.setVocabulary(vocabulary.getUri()));
+        collection.setVocabulary(vocabulary.getUri());
+        return collection;
+    }
+
+    public static OrderedTermCollection generateOrderedTermCollection(Vocabulary vocabulary) {
+        return generateOrderedTermCollection(vocabulary, generateTermsWithIds(5));
+    }
+
+    public static CustomAttribute generateCustomAttribute() {
+        final CustomAttribute attribute = new CustomAttribute(
+                Generator.generateUri(),
+                MultilingualString.create("Custom attribute " + randomInt(), Environment.LANGUAGE),
+                MultilingualString.create("description " + randomInt(), Environment.LANGUAGE));
+        attribute.setDomain(URI.create(SKOS.CONCEPT));
+        attribute.setRange(URI.create(XSD.STRING));
+        return attribute;
+    }
+
+    public static CustomAttributesProfile generateCustomAttributeProfile() {
+        final CustomAttributesProfile profile = new CustomAttributesProfile();
+        profile.setUri(Generator.generateUri(cz.cvut.kbss.termit.util.Vocabulary.s_c_custom_attribute_profile));
+        profile.setTitle(MultilingualString.create("Test profile", Environment.LANGUAGE));
+        profile.setDescription(MultilingualString.create("Test profile description", Environment.LANGUAGE));
+
+        profile.setCustomAttributes(new HashSet<>());
+        profile.getCustomAttributes().add(generateCustomAttribute());
+        profile.getCustomAttributes().add(generateCustomAttribute());
+        return profile;
     }
 }

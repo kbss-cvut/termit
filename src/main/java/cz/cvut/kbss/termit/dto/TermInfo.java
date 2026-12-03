@@ -38,8 +38,8 @@ import java.util.Set;
 
 /**
  * Represents basic data about a {@link Term}.
- * <p>
- * This is not a full-blown entity and should not be used to modify data.
+ *
+ * <p>This is not a full-blown entity and should not be used to modify data.
  */
 @OWLClass(iri = SKOS.CONCEPT)
 public class TermInfo implements TermDescription {
@@ -61,8 +61,7 @@ public class TermInfo implements TermDescription {
     @Types
     private Set<String> types;
 
-    public TermInfo() {
-    }
+    public TermInfo() {}
 
     public TermInfo(URI uri) {
         this.uri = Objects.requireNonNull(uri);
@@ -72,16 +71,17 @@ public class TermInfo implements TermDescription {
         Objects.requireNonNull(term);
         this.uri = term.getUri();
         assert term.getLabel() != null;
-        this.label = new MultilingualString(term.getLabel().getValue());
+        this.label = new MultilingualString(term.getLabel());
         this.vocabulary = term.getVocabulary();
         this.state = term.getState();
+        this.types = term.getTypes();
     }
 
     public TermInfo(TermInfo other) {
         Objects.requireNonNull(other);
         this.uri = other.getUri();
         assert other.getLabel() != null;
-        this.label = new MultilingualString(other.getLabel().getValue());
+        this.label = new MultilingualString(other.getLabel());
         this.vocabulary = other.getVocabulary();
         this.state = other.getState();
         this.types = new HashSet<>(Utils.emptyIfNull(other.getTypes()));
@@ -92,6 +92,7 @@ public class TermInfo implements TermDescription {
         result.setLabel(getLabel());
         result.setVocabulary(getVocabulary());
         result.setState(getState());
+        result.setTypes(getTypes());
         return result;
     }
 

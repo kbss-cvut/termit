@@ -21,6 +21,9 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import cz.cvut.kbss.jopa.exception.LazyLoadingException;
 import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.jopa.model.annotations.FetchType;
+import cz.cvut.kbss.jopa.model.annotations.NamedAttributeNode;
+import cz.cvut.kbss.jopa.model.annotations.NamedEntityGraph;
+import cz.cvut.kbss.jopa.model.annotations.NamedSubgraph;
 import cz.cvut.kbss.jopa.model.annotations.OWLAnnotationProperty;
 import cz.cvut.kbss.jopa.model.annotations.OWLClass;
 import cz.cvut.kbss.jopa.model.annotations.OWLObjectProperty;
@@ -33,6 +36,7 @@ import cz.cvut.kbss.jsonld.annotation.JsonLdAttributeOrder;
 import cz.cvut.kbss.termit.model.changetracking.Audited;
 import cz.cvut.kbss.termit.model.resource.Document;
 import cz.cvut.kbss.termit.model.util.AssetVisitor;
+import cz.cvut.kbss.termit.model.util.HasProperties;
 import cz.cvut.kbss.termit.model.util.HasTypes;
 import cz.cvut.kbss.termit.model.util.SupportsSnapshots;
 import cz.cvut.kbss.termit.model.util.validation.HasPrimaryLanguage;
@@ -51,9 +55,32 @@ import java.util.stream.Collectors;
 @Audited
 @PrimaryNotBlank({"label"})
 @OWLClass(iri = SKOS.CONCEPT_SCHEME)
+@NamedEntityGraph(
+        name = "Vocabulary.list",
+        attributeNodes = {
+            @NamedAttributeNode("label"),
+            @NamedAttributeNode("description"),
+            @NamedAttributeNode("primaryLanguage"),
+            @NamedAttributeNode("importedVocabularies"),
+            @NamedAttributeNode("relatedVocabularies"),
+            @NamedAttributeNode(value = "document", subgraph = "DocumentDto")
+        },
+        subgraphs = {
+            @NamedSubgraph(
+                    name = "DocumentDto",
+                    type = Document.class,
+                    attributeNodes = {@NamedAttributeNode("label"), @NamedAttributeNode("description")})
+        })
+@NamedEntityGraph(
+        name = "Vocabulary.bare",
+        attributeNodes = {
+            @NamedAttributeNode("label"),
+            @NamedAttributeNode("description"),
+            @NamedAttributeNode("primaryLanguage")
+        })
 @JsonLdAttributeOrder({"uri", "label", "description"})
 public class Vocabulary extends Asset<MultilingualString>
-        implements HasTypes, SupportsSnapshots, HasPrimaryLanguage, Serializable {
+        implements HasTypes, HasProperties, SupportsSnapshots, HasPrimaryLanguage, Serializable {
 
     @ParticipationConstraints(nonEmpty = true)
     @OWLAnnotationProperty(iri = DC.Terms.TITLE)
@@ -99,8 +126,7 @@ public class Vocabulary extends Asset<MultilingualString>
     @Types
     private Set<String> types;
 
-    public Vocabulary() {
-    }
+    public Vocabulary() {}
 
     public Vocabulary(URI uri) {
         setUri(uri);
@@ -233,10 +259,12 @@ public class Vocabulary extends Asset<MultilingualString>
         }
     }
 
+    @Override
     public Map<String, Set<Object>> getProperties() {
         return properties;
     }
 
+    @Override
     public void setProperties(Map<String, Set<Object>> properties) {
         this.properties = properties;
     }
@@ -245,7 +273,7 @@ public class Vocabulary extends Asset<MultilingualString>
      * Adds the specified value for the specified unmapped property.
      *
      * @param property Property
-     * @param value    Value to add
+     * @param value Value to add
      */
     public void addUnmappedPropertyValue(String property, Object value) {
         if (properties == null) {
@@ -261,7 +289,8 @@ public class Vocabulary extends Asset<MultilingualString>
      * @return {@code true} if a value for the specified unmapped property is set, {@code false} otherwise
      */
     public boolean hasUnmappedPropertyValue(String property) {
-        return properties != null && !properties.getOrDefault(property, Set.of()).isEmpty();
+        return properties != null
+                && !properties.getOrDefault(property, Set.of()).isEmpty();
     }
 
     @Override
@@ -302,14 +331,12 @@ public class Vocabulary extends Asset<MultilingualString>
 
     @Override
     public String toString() {
-        String result = "Vocabulary{" +
-                getLabel() + " "
-                + Utils.uriToString(getUri());
+        String result = "Vocabulary{" + getLabel() + " " + Utils.uriToString(getUri());
         try {
             if (importedVocabularies != null) {
-                result += ", importedVocabularies = [" +
-                        importedVocabularies.stream().map(Utils::uriToString)
-                                            .collect(Collectors.joining(", ")) + "]";
+                result += ", importedVocabularies = ["
+                        + importedVocabularies.stream().map(Utils::uriToString).collect(Collectors.joining(", "))
+                        + "]";
             }
         } catch (LazyLoadingException e) {
             // persistent context not available

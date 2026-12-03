@@ -41,6 +41,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormatSymbols;
 import java.util.Arrays;
 import java.util.Collection;
@@ -61,13 +62,13 @@ import static org.mockito.Mockito.when;
 
 class UtilsTest {
     private static final char DECIMAL_SEPARATOR = DecimalFormatSymbols.getInstance(
-                                                                              Locale.getDefault(Locale.Category.FORMAT))
-                                                                      .getDecimalSeparator();
+                    Locale.getDefault(Locale.Category.FORMAT))
+            .getDecimalSeparator();
     private static final String BASE = "BASE";
 
     @Test
     public void getUniqueIriFromBaseReturnsBaseIfCheckFails() {
-        Assert.equals(BASE, Utils.getUniqueIriFromBase(BASE, (iri) -> Optional.empty()));
+        Assert.equals(BASE, Utils.getUniqueIriFromBase(BASE, _ -> Optional.empty()));
     }
 
     @Test
@@ -108,8 +109,9 @@ class UtilsTest {
 
     @Test
     public void extractVocabularyNamespaceFromTermIrisThrowsExceptionIfNoConceptIsProvided() {
-        Assertions.assertThrows(IllegalArgumentException.class,
-                                () -> Utils.extractVocabularyNamespaceFromTermIris(Collections.emptySet()));
+        Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> Utils.extractVocabularyNamespaceFromTermIris(Collections.emptySet()));
     }
 
     @Test
@@ -117,8 +119,8 @@ class UtilsTest {
         final Set<String> conceptIris = new HashSet<>();
         conceptIris.add("https://example.org/pojem/A");
         conceptIris.add("https://example2.org/pojem/B");
-        Assertions.assertThrows(IllegalArgumentException.class,
-                                () -> Utils.extractVocabularyNamespaceFromTermIris(conceptIris));
+        Assertions.assertThrows(
+                IllegalArgumentException.class, () -> Utils.extractVocabularyNamespaceFromTermIris(conceptIris));
     }
 
     @Test
@@ -155,8 +157,8 @@ class UtilsTest {
 
     @ParameterizedTest
     @MethodSource("collectionGenerator")
-    void joinCollectionsJoinsCollections(Collection<String> cOne, Collection<String> cTwo,
-                                         Collection<String> expected) {
+    void joinCollectionsJoinsCollections(
+            Collection<String> cOne, Collection<String> cTwo, Collection<String> expected) {
         assertEquals(expected, Utils.joinCollections(cOne, cTwo));
     }
 
@@ -165,8 +167,7 @@ class UtilsTest {
                 Arguments.of(Collections.singleton("a"), Collections.singletonList("b"), Arrays.asList("a", "b")),
                 Arguments.of(Collections.emptySet(), Collections.singleton("b"), Collections.singletonList("b")),
                 Arguments.of(null, null, Collections.emptyList()),
-                Arguments.of(null, Collections.singletonList("a"), Collections.singletonList("a"))
-        );
+                Arguments.of(null, Collections.singletonList("a"), Collections.singletonList("a")));
     }
 
     @Test
@@ -182,7 +183,8 @@ class UtilsTest {
 
     @Test
     public void htmlToPlainTextExtractsTextFromHtmlString() {
-        final String html = "<p>This is regular <b>text</b> mixed <i>with</i> <a href=\"www.inbas.cz\">HTML</a> tags.</p>";
+        final String html =
+                "<p>This is regular <b>text</b> mixed <i>with</i> <a href=\"www.inbas.cz\">HTML</a> tags.</p>";
         final String text = "This is regular text mixed with HTML tags.";
 
         assertThat(Utils.htmlToPlainText(html), containsString(text));
@@ -190,8 +192,7 @@ class UtilsTest {
 
     @Test
     void markdownToPlainTextExtractsTextFromMarkdownString() {
-        final String markdown = "# This is a headline\n" +
-                "**This is bold text**, _this is italics_";
+        final String markdown = "# This is a headline\n" + "**This is bold text**, _this is italics_";
         final String text = "This is a headline\n\nThis is bold text, this is italics";
 
         assertThat(Utils.markdownToPlainText(markdown), containsString(text));
@@ -199,15 +200,13 @@ class UtilsTest {
 
     @Test
     void markdownToPlainTextReturnsArgumentWhenItDoesNotContainMarkup() {
-        final String text = "This is text without any markup.\n" +
-                "It uses just newline";
+        final String text = "This is text without any markup.\n" + "It uses just newline";
         assertEquals(text, Utils.markdownToPlainText(text));
     }
 
     @Test
     void htmlToPlaintextReturnsArgumentWhenItDoesNotContainMarkup() {
-        final String text = "This is text without any markup.\n" +
-                "It uses just newline";
+        final String text = "This is text without any markup.\n" + "It uses just newline";
         assertEquals(text, Utils.htmlToPlainText(text));
     }
 
@@ -217,7 +216,7 @@ class UtilsTest {
         str.set("cs", "");
         str.set("de", "   ");
         Utils.pruneBlankTranslations(str);
-        assertEquals(1, str.getValue().size());
+        assertEquals(1, str.size());
         assertEquals("test", str.get("en"));
     }
 
@@ -227,8 +226,9 @@ class UtilsTest {
         final ValueFactory vf = SimpleValueFactory.getInstance();
         final IRI subject = vf.createIRI(Generator.generateUriString());
         final IRI property = RDFS.LABEL;
-        final MultilingualString expected = MultilingualString.create("English", "en").set("cs", "Česky");
-        expected.getValue().forEach((lang, v) -> model.add(subject, property, vf.createLiteral(v, lang)));
+        final MultilingualString expected =
+                MultilingualString.create("English", "en").set("cs", "Česky");
+        expected.forEach((lang, v) -> model.add(subject, property, vf.createLiteral(v, lang)));
 
         assertEquals(expected, Utils.resolveTranslations(subject, property, model));
     }
@@ -255,10 +255,33 @@ class UtilsTest {
 
     @Test
     void resolveContentTypeRecognizesTtlWhenPrefixIsWithoutAtSign() throws IOException {
-        final MultipartFile mf = new MockMultipartFile("mock-aviation-safety-skos.ttl", UtilsTest.class.getClassLoader()
-                                                                                                       .getResourceAsStream(
-                                                                                                               "data/mock-aviation-safety-skos.ttl"));
+        final MultipartFile mf = new MockMultipartFile(
+                "mock-aviation-safety-skos.ttl",
+                UtilsTest.class.getClassLoader().getResourceAsStream("data/mock-aviation-safety-skos.ttl"));
         assertEquals("text/turtle", Utils.resolveContentType(mf));
+    }
+
+    @Test
+    void resolveContentTypeSupportsTurtleStar() throws IOException {
+        final String turtleStarContent = """
+                BASE <http://example.org/>
+                PREFIX : <#>
+                :man :hasSpouse :woman .
+                <<:man :hasSpouse :woman>> :startDate "2020-02-11"^^xsd:date .
+                """;
+        final MultipartFile mf =
+                new MockMultipartFile("mock-turtle-star.ttls", turtleStarContent.getBytes(StandardCharsets.UTF_8));
+        assertEquals("text/turtle", Utils.resolveContentType(mf));
+    }
+
+    @Test
+    void resolveContentTypeSupportsNTriplesStar() throws IOException {
+        final String nTriplesStarContent = """
+                <<<http://example.org/man> <http://example.org/hasSpouse> <http://example.org/woman>>> <http://example.org/startDate> "2020-02-11" .
+                """;
+        final MultipartFile mf =
+                new MockMultipartFile("mock-n-triples-star.nt", nTriplesStarContent.getBytes(StandardCharsets.UTF_8));
+        assertEquals("application/n-triples", Utils.resolveContentType(mf));
     }
 
     @Test

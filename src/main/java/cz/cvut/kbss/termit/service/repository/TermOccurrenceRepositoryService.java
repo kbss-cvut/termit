@@ -60,8 +60,11 @@ public class TermOccurrenceRepositoryService implements TermOccurrenceService {
     private final TermOccurrenceSelectorCreator selectorCreator;
 
     @Autowired
-    public TermOccurrenceRepositoryService(TermOccurrenceDao termOccurrenceDao, TermDao termDao,
-                                           ResourceDao resourceDao, TermOccurrenceSelectorCreator selectorCreator) {
+    public TermOccurrenceRepositoryService(
+            TermOccurrenceDao termOccurrenceDao,
+            TermDao termDao,
+            ResourceDao resourceDao,
+            TermOccurrenceSelectorCreator selectorCreator) {
         this.termOccurrenceDao = termOccurrenceDao;
         this.termDao = termDao;
         this.resourceDao = resourceDao;
@@ -74,16 +77,17 @@ public class TermOccurrenceRepositoryService implements TermOccurrenceService {
     public void persist(TermOccurrence occurrence) {
         Objects.requireNonNull(occurrence);
         checkTermExists(occurrence);
-        if (!termDao.exists(occurrence.getTarget().getSource()) && !resourceDao.exists(
-                occurrence.getTarget().getSource())) {
-            throw new ValidationException(
-                    "Occurrence references an unknown asset " + Utils.uriToString(occurrence.getTarget().getSource()));
+        if (!termDao.exists(occurrence.getTarget().getSource())
+                && !resourceDao.exists(occurrence.getTarget().getSource())) {
+            throw new ValidationException("Occurrence references an unknown asset "
+                    + Utils.uriToString(occurrence.getTarget().getSource()));
         }
         if (occurrence.getElementAbout() != null) {
             LOG.trace("Generating selectors for new term occurrence with ID '{}'.", occurrence.getUri());
-            occurrence.getTarget()
-                      .setSelectors(
-                              selectorCreator.createSelectors(occurrence.getTarget(), occurrence.getElementAbout()));
+            occurrence
+                    .getTarget()
+                    .setSelectors(
+                            selectorCreator.createSelectors(occurrence.getTarget(), occurrence.getElementAbout()));
         }
         termOccurrenceDao.persist(occurrence);
     }
@@ -121,8 +125,9 @@ public class TermOccurrenceRepositoryService implements TermOccurrenceService {
     @Override
     public void approve(URI occurrenceId) {
         Objects.requireNonNull(occurrenceId);
-        final TermOccurrence toApprove = termOccurrenceDao.find(occurrenceId).orElseThrow(
-                () -> NotFoundException.create(TermOccurrence.class, occurrenceId));
+        final TermOccurrence toApprove = termOccurrenceDao
+                .find(occurrenceId)
+                .orElseThrow(() -> NotFoundException.create(TermOccurrence.class, occurrenceId));
         LOG.trace("Approving term occurrence {}", toApprove);
         toApprove.markApproved();
     }
@@ -138,8 +143,8 @@ public class TermOccurrenceRepositoryService implements TermOccurrenceService {
 
     /**
      * Cleans up possibly orphaned term occurrences.
-     * <p>
-     * Such occurrences reference targets whose sources no longer exist in the repository.
+     *
+     * <p>Such occurrences reference targets whose sources no longer exist in the repository.
      */
     @Scheduled(cron = SCHEDULING_PATTERN)
     @Transactional
@@ -155,6 +160,20 @@ public class TermOccurrenceRepositoryService implements TermOccurrenceService {
         return termOccurrenceDao.getOccurrenceInfo(term);
     }
 
+    /**
+     * Checks whether the specified term has any occurrences, optionally excluding suggested ones.
+     *
+     * @param term Term whose occurrences to check
+     * @param excludeSuggested Whether to ignore suggested occurrences
+     * @return {@code true} if a matching occurrence exists, {@code false} otherwise
+     */
+    @PreAuthorize("@termAuthorizationService.canRead(#term)")
+    @Transactional(readOnly = true)
+    @Override
+    public boolean existsOf(AbstractTerm term, boolean excludeSuggested) {
+        return termOccurrenceDao.existsOf(term, excludeSuggested);
+    }
+
     @PreAuthorize("@termAuthorizationService.canRead(#term)")
     @Transactional(readOnly = true)
     @Override
@@ -168,11 +187,12 @@ public class TermOccurrenceRepositoryService implements TermOccurrenceService {
         return termOccurrenceDao.findAllTargeting(target);
     }
 
-    @Async
+    @PreAuthorize("@termAuthorizationService.canRemove(#term)")
     @Transactional
     @Override
     public void removeAllOf(AbstractTerm term) {
         LOG.debug("Removing all occurrences of term {}.", term);
         termOccurrenceDao.removeAllOf(term);
+        LOG.debug("Removed all occurrences of term {}.", term);
     }
 }

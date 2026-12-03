@@ -13,7 +13,7 @@ An **asset** is an object of one of the main domain types managed by the system 
 
 ## Required Technologies
 
-- JDK 17 or newer
+- JDK 25 or newer
 - Apache Maven 3.6.x or newer
 
 ## System Architecture
@@ -27,13 +27,13 @@ architectural decisions record.
 
 ## Technologies
 
-This section briefly lists the main technologies and principles used (or planned to be used) in the application.
+This section briefly lists the main technologies and principles used in the application.
 
 - Spring Boot 4, Spring Framework 7, Spring Security, Spring Data (paging, filtering)
 - Jackson Databind
 - [JB4JSON-LD](https://github.com/kbss-cvut/jb4jsonld-jackson) - Java - JSON-LD (de)serialization library
 - [JOPA](https://github.com/kbss-cvut/jopa) - persistence library for the Semantic Web
-- JUnit 5, Mockito 4, Hamcrest 2
+- JUnit 6, Mockito 5, Hamcrest 2
 - Jakarta Servlet API 4
 - JSON Web Tokens
 - SLF4J + Logback
