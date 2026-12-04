@@ -32,7 +32,10 @@ server:
                 name: TermItSessionId
     tomcat:
         max-swallow-size: -1
-    forward-headers-strategy: framework
+    request:
+        header:
+            forwarded:
+                strategy: framework
 spring:
     servlet:
         multipart:
