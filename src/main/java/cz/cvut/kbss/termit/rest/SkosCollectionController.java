@@ -33,7 +33,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -49,11 +48,10 @@ import static cz.cvut.kbss.termit.rest.util.RestUtils.createPageRequest;
 
 @Tag(name = "SKOS Collections", description = "SKOS collection management API")
 @RestController
-@RequestMapping(SkosCollectionController.PATH)
 public class SkosCollectionController extends BaseController {
     private static final Logger LOG = LoggerFactory.getLogger(SkosCollectionController.class);
 
-    public static final String PATH = "/vocabularies/{localName}/collections";
+    public static final String FULL_PATH = "/vocabularies/{localName}/collections";
 
     public static final String COLLECTION_NAMESPACE_PARAM = "collectionNamespace";
 
@@ -74,7 +72,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "200", description = "Page of collections in the vocabulary."),
         @ApiResponse(responseCode = "404", description = "Vocabulary not found.")
     })
-    @GetMapping(produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
+    @GetMapping(value = FULL_PATH, produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
     public ResponseEntity<List<SkosCollectionDto>> getAll(
             @Parameter(
                             description = VocabularyController.ApiDoc.ID_LOCAL_NAME_DESCRIPTION,
@@ -114,7 +112,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "404", description = "Vocabulary not found."),
         @ApiResponse(responseCode = "409", description = "Collection data invalid.")
     })
-    @PostMapping(consumes = JsonLd.MEDIA_TYPE)
+    @PostMapping(value = FULL_PATH, consumes = JsonLd.MEDIA_TYPE)
     public ResponseEntity<Void> create(
             @Parameter(
                             description = VocabularyController.ApiDoc.ID_LOCAL_NAME_DESCRIPTION,
@@ -141,7 +139,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "404", description = "Vocabulary not found."),
         @ApiResponse(responseCode = "409", description = "Collection data invalid.")
     })
-    @PostMapping(value = "/ordered", consumes = JsonLd.MEDIA_TYPE)
+    @PostMapping(value = FULL_PATH + "/ordered", consumes = JsonLd.MEDIA_TYPE)
     public ResponseEntity<Void> createOrdered(
             @Parameter(
                             description = VocabularyController.ApiDoc.ID_LOCAL_NAME_DESCRIPTION,
@@ -170,7 +168,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION),
         @ApiResponse(responseCode = "409", description = "Collection data invalid.")
     })
-    @PutMapping(value = "/{collectionLocalName}", consumes = JsonLd.MEDIA_TYPE)
+    @PutMapping(value = FULL_PATH + "/{collectionLocalName}", consumes = JsonLd.MEDIA_TYPE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void update(
             @Parameter(
@@ -210,7 +208,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION)
     })
     @GetMapping(
-            value = "/{collectionLocalName}",
+            value = FULL_PATH + "/{collectionLocalName}",
             produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
     public SkosCollectionDto getById(
             @Parameter(
@@ -241,12 +239,37 @@ public class SkosCollectionController extends BaseController {
     @Operation(
             security = {@SecurityRequirement(name = "bearer-key")},
             description =
+                    "Gets the collection with the specified identifier.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Collection detail."),
+            @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION)
+    })
+    @GetMapping(
+            value =  "/collections/{localName}",
+            produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
+    public SkosCollectionDto getById(@Parameter(
+                                             description = ApiDoc.ID_COLLECTION_LOCAL_NAME_DESCRIPTION,
+                                             example = ApiDoc.ID_COLLECTION_LOCAL_NAME_EXAMPLE)
+                                     @PathVariable
+                                     String localName,
+                                     @Parameter(
+                                             description = ApiDoc.ID_COLLECTION_NAMESPACE_DESCRIPTION,
+                                             example = ApiDoc.ID_COLLECTION_NAMESPACE_EXAMPLE)
+                                     @RequestParam(name = QueryParams.NAMESPACE)
+                                     String namespace) {
+        final URI collectionUri = resolveIdentifier(namespace, localName);
+        return collectionService.findRequiredDto(collectionUri);
+    }
+
+    @Operation(
+            security = {@SecurityRequirement(name = "bearer-key")},
+            description =
                     "Removes the collection with the specified local name from the vocabulary with the specified identifier.")
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Collection successfully removed."),
         @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION)
     })
-    @DeleteMapping(value = "/{collectionLocalName}")
+    @DeleteMapping(value = FULL_PATH + "/{collectionLocalName}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remove(
             @Parameter(
@@ -285,7 +308,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION)
     })
     @GetMapping(
-            value = "/{collectionLocalName}/members",
+            value = FULL_PATH + "/{collectionLocalName}/members",
             produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
     public ResponseEntity<List<HasIdentifier>> getMembers(
             @Parameter(
@@ -333,7 +356,7 @@ public class SkosCollectionController extends BaseController {
                 responseCode = "409",
                 description = "When the specified positions or the member identifier are invalid.")
     })
-    @PostMapping(value = "/ordered/{collectionLocalName}/members/positions")
+    @PostMapping(value = FULL_PATH + "/ordered/{collectionLocalName}/members/positions")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void updateOrderedMemberPosition(
             @Parameter(
@@ -382,7 +405,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "200", description = "The paginated list of members"),
         @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION),
     })
-    @GetMapping(value = "/{collectionLocalName}/members/options", produces = JsonLd.MEDIA_TYPE)
+    @GetMapping(value = FULL_PATH + "/{collectionLocalName}/members/options", produces = JsonLd.MEDIA_TYPE)
     public ResponseEntity<List<HasIdentifier>> findNonMembers(
             @Parameter(
                             description = VocabularyController.ApiDoc.ID_LOCAL_NAME_DESCRIPTION,
@@ -432,7 +455,7 @@ public class SkosCollectionController extends BaseController {
                 description = "The vocabulary, collection or the specified member was not found."),
     })
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PostMapping("/{collectionLocalName}/members")
+    @PostMapping(FULL_PATH + "/{collectionLocalName}/members")
     public void addMember(
             @Parameter(
                             description = VocabularyController.ApiDoc.ID_LOCAL_NAME_DESCRIPTION,
@@ -471,7 +494,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "404", description = "The vocabulary or collection was not found."),
     })
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @DeleteMapping("/{collectionLocalName}/members")
+    @DeleteMapping(FULL_PATH + "/{collectionLocalName}/members")
     public void removeMember(
             @Parameter(
                             description = VocabularyController.ApiDoc.ID_LOCAL_NAME_DESCRIPTION,
@@ -511,7 +534,7 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "422", description = "When the change record is associated with a different asset")
     })
     @GetMapping(
-            value = "/{collectionLocalName}/history",
+            value = FULL_PATH + "/{collectionLocalName}/history",
             produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
     public List<AbstractChangeRecord> getHistory(
             @Parameter(
@@ -578,7 +601,7 @@ public class SkosCollectionController extends BaseController {
         return ServletUriComponentsBuilder.fromCurrentContextPath()
                 .queryParam(QueryParams.NAMESPACE, vocabularyNamespace)
                 .queryParam(COLLECTION_NAMESPACE_PARAM, collectionNamespace)
-                .path(PATH + "/{collectionLocalName}")
+                .path(FULL_PATH + "/{collectionLocalName}")
                 .buildAndExpand(vocabularyLocalName, collectionLocalName)
                 .toUri();
     }

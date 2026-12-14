@@ -21,8 +21,6 @@ import cz.cvut.kbss.termit.util.Constants.QueryParams;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -65,12 +63,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
-@Execution(ExecutionMode.SAME_THREAD)
 class SkosCollectionControllerTest extends BaseControllerTestRunner {
 
     private static final String VOCABULARY_NAME = "metropolitan-plan";
     private static final String COLLECTION_NAME = "localities";
-    private static final String PATH = SkosCollectionController.PATH;
+    private static final String PATH = SkosCollectionController.FULL_PATH;
     private static final String VOCABULARY_NAMESPACE = Environment.BASE_URI + "/";
     private static final URI VOCABULARY_URI = URI.create(VOCABULARY_NAMESPACE + VOCABULARY_NAME);
     private static final String COLLECTION_NAMESPACE = VOCABULARY_URI + "/collection/";
@@ -128,7 +125,7 @@ class SkosCollectionControllerTest extends BaseControllerTestRunner {
 
     private static List<HasIdentifier> generateMembers(int count) {
         return IntStream.range(0, count)
-                .mapToObj(i -> (HasIdentifier) Generator.generateTermInfoWithId())
+                .mapToObj(_ -> (HasIdentifier) Generator.generateTermInfoWithId())
                 .toList();
     }
 
@@ -207,7 +204,7 @@ class SkosCollectionControllerTest extends BaseControllerTestRunner {
 
     private List<SkosCollectionDto> generateCollectionDtos(int count) {
         return IntStream.range(0, count)
-                .mapToObj(i -> Generator.generateTermCollection(vocabulary))
+                .mapToObj(_ -> Generator.generateTermCollection(vocabulary))
                 .map(Environment.getDtoMapper()::skosCollectionToDto)
                 .toList();
     }
