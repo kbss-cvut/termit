@@ -72,7 +72,9 @@ public class SkosCollectionController extends BaseController {
         @ApiResponse(responseCode = "200", description = "Page of collections in the vocabulary."),
         @ApiResponse(responseCode = "404", description = "Vocabulary not found.")
     })
-    @GetMapping(value = FULL_PATH, produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
+    @GetMapping(
+            value = FULL_PATH,
+            produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
     public ResponseEntity<List<SkosCollectionDto>> getAll(
             @Parameter(
                             description = VocabularyController.ApiDoc.ID_LOCAL_NAME_DESCRIPTION,
@@ -238,25 +240,25 @@ public class SkosCollectionController extends BaseController {
 
     @Operation(
             security = {@SecurityRequirement(name = "bearer-key")},
-            description =
-                    "Gets the collection with the specified identifier.")
+            description = "Gets the collection with the specified identifier.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Collection detail."),
-            @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION)
+        @ApiResponse(responseCode = "200", description = "Collection detail."),
+        @ApiResponse(responseCode = "404", description = ApiDoc.ID_NOT_FOUND_DESCRIPTION)
     })
     @GetMapping(
-            value =  "/collections/{localName}",
+            value = "/collections/{localName}",
             produces = {MediaType.APPLICATION_JSON_VALUE, JsonLd.MEDIA_TYPE})
-    public SkosCollectionDto getById(@Parameter(
-                                             description = ApiDoc.ID_COLLECTION_LOCAL_NAME_DESCRIPTION,
-                                             example = ApiDoc.ID_COLLECTION_LOCAL_NAME_EXAMPLE)
-                                     @PathVariable
-                                     String localName,
-                                     @Parameter(
-                                             description = ApiDoc.ID_COLLECTION_NAMESPACE_DESCRIPTION,
-                                             example = ApiDoc.ID_COLLECTION_NAMESPACE_EXAMPLE)
-                                     @RequestParam(name = QueryParams.NAMESPACE)
-                                     String namespace) {
+    public SkosCollectionDto getById(
+            @Parameter(
+                            description = ApiDoc.ID_COLLECTION_LOCAL_NAME_DESCRIPTION,
+                            example = ApiDoc.ID_COLLECTION_LOCAL_NAME_EXAMPLE)
+                    @PathVariable
+                    String localName,
+            @Parameter(
+                            description = ApiDoc.ID_COLLECTION_NAMESPACE_DESCRIPTION,
+                            example = ApiDoc.ID_COLLECTION_NAMESPACE_EXAMPLE)
+                    @RequestParam(name = QueryParams.NAMESPACE)
+                    String namespace) {
         final URI collectionUri = resolveIdentifier(namespace, localName);
         return collectionService.findRequiredDto(collectionUri);
     }

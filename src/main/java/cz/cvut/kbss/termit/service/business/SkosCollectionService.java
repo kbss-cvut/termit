@@ -132,7 +132,9 @@ public class SkosCollectionService implements ChangeRecordProvider<SkosCollectio
     @PostAuthorize("@vocabularyAuthorizationService.canRead(returnObject.vocabulary)")
     @Transactional(readOnly = true)
     public SkosCollectionDto findRequiredDto(URI collectionUri) {
-        return repositoryService.findDto(collectionUri).orElseThrow(() -> NotFoundException.create(SkosCollection.class, collectionUri));
+        return repositoryService
+                .findDto(collectionUri)
+                .orElseThrow(() -> NotFoundException.create(SkosCollection.class, collectionUri));
     }
 
     @PreAuthorize("@vocabularyAuthorizationService.canModify(#vocabularyUri)")
