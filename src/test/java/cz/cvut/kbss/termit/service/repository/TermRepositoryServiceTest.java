@@ -1172,6 +1172,7 @@ class TermRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void removeTermWithParamsDoesNotBreakOrderedCollectionMembersList() {
+        enableRdfsInference(em);
         final Term term = Generator.generateTermWithId(vocabulary.getUri());
         final OrderedTermCollection orderedTermCollection = Generator.generateOrderedTermCollection(vocabulary);
         final List<URI> expectedMembers = new ArrayList<>(orderedTermCollection.getMembers());

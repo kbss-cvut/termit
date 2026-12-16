@@ -91,11 +91,9 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         orderedMembers = Generator.generateTermsWithIds(5);
         orderedCollection = Generator.generateOrderedTermCollection(vocabulary, orderedMembers);
 
-        transactional(() -> {
-            Stream.of(unorderedMembers, orderedMembers, Set.of(unorderedCollection, orderedCollection))
-                    .flatMap(Collection::stream)
-                    .forEach(e -> em.persist(e, vocabularyDescriptor));
-        });
+        transactional(() -> Stream.of(unorderedMembers, orderedMembers, Set.of(unorderedCollection, orderedCollection))
+                .flatMap(Collection::stream)
+                .forEach(e -> em.persist(e, vocabularyDescriptor)));
     }
 
     private static List<URI> identifiers(Collection<? extends HasIdentifier> collection) {
@@ -305,6 +303,101 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
                 Set.of(unorderedCollection.getUri(), orderedCollection.getUri()),
                 new HashSet<>(identifiers(result.getContent())));
         assertEquals(2, result.getTotalElements());
+    }
+
+    // the repository is shared between tests, so global queries may return collections persisted by other tests
+
+    @Test
+    void findAllReturnsCollectionsAcrossVocabularies() {
+        final Vocabulary anotherVocabulary = Generator.generateVocabularyWithId();
+        final TermCollection otherCollection = Generator.generateTermCollection(anotherVocabulary);
+        persistVocabulary(anotherVocabulary, List.of(otherCollection));
+
+        final List<SkosCollectionDto> result = sut.findAll(null, PAGEABLE_ALL).getContent();
+
+        assertThat(identifiers(result))
+                .contains(unorderedCollection.getUri(), orderedCollection.getUri(), otherCollection.getUri());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void findAllReturnsAllCollectionsForNullOrEmptySearchString(String searchString) {
+        final Page<SkosCollectionDto> result = sut.findAll(searchString, PAGEABLE_ALL);
+
+        assertThat(identifiers(result.getContent())).contains(unorderedCollection.getUri(), orderedCollection.getUri());
+        assertEquals(result.getContent().size(), result.getTotalElements());
+    }
+
+    @Test
+    void findAllReturnsOnlyCollectionsWithLabelMatchingSearchStringRegardlessOfLanguage() {
+        final String otherLanguage = "cs";
+        assertNotEquals(Environment.LANGUAGE, otherLanguage);
+
+        final TermCollection matching = collectionWithLabel(vocabulary, "needle match");
+        final TermCollection matchingInOtherLanguage =
+                collectionWithLabel(vocabulary, MultilingualString.create("needle in Czech", otherLanguage));
+        // a term with a matching label is not a collection and must not be returned
+        final Term matchingTerm = termWithLabel("needle term");
+        transactional(() -> Stream.of(matching, matchingInOtherLanguage, matchingTerm)
+                .forEach(e -> em.persist(e, vocabularyDescriptor)));
+
+        // a full page forces the total count to be queried instead of being derived from the page content
+        final Page<SkosCollectionDto> result = sut.findAll("needle", PageRequest.of(0, 1));
+
+        assertThat(identifiers(result.getContent()))
+                .isSubsetOf(matching.getUri(), matchingInOtherLanguage.getUri())
+                .hasSize(1);
+        assertEquals(2, result.getTotalElements());
+    }
+
+    @Test
+    void findAllReturnsEmptyPageWhenNoCollectionMatchesSearchString() {
+        final Page<SkosCollectionDto> result = sut.findAll("nonexistent", PAGEABLE_ALL);
+
+        assertTrue(result.isEmpty());
+        assertEquals(0, result.getTotalElements());
+    }
+
+    @Test
+    void findAllReturnsDisjointPagesCoveringAllCollectionsAcrossVocabularies() {
+        final Vocabulary anotherVocabulary = Generator.generateVocabularyWithId();
+        final List<TermCollection> additional = Stream.generate(
+                        () -> Generator.generateTermCollection(anotherVocabulary))
+                .limit(3)
+                .toList();
+        persistVocabulary(anotherVocabulary, additional);
+
+        final Set<URI> allCollections =
+                new HashSet<>(identifiers(sut.findAll(null, PAGEABLE_ALL).getContent()));
+
+        final int pageSize = 2;
+        final List<URI> found = new ArrayList<>();
+        Page<SkosCollectionDto> page;
+        int pageNumber = 0;
+        do {
+            page = sut.findAll(null, PageRequest.of(pageNumber++, pageSize));
+            page.forEach(dto -> found.add(dto.getUri()));
+        } while (page.hasNext());
+
+        assertEquals(allCollections, new HashSet<>(found));
+    }
+
+    @Test
+    void findAllDoesNotReturnCollectionSnapshots() {
+        createVocabularySnapshot();
+        final Set<URI> snapshots = new HashSet<>(em.createNativeQuery(
+                        "SELECT ?s WHERE { ?s ?isVersionOf ?original . }", URI.class)
+                .setParameter(
+                        "isVersionOf", URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_p_is_version_of_collection))
+                .setParameter("original", unorderedCollection.getUri())
+                .getResultList());
+        assertFalse(snapshots.isEmpty());
+
+        final List<SkosCollectionDto> result = sut.findAll(null, PAGEABLE_ALL).getContent();
+
+        assertThat(identifiers(result))
+                .contains(unorderedCollection.getUri(), orderedCollection.getUri())
+                .doesNotContainAnyElementsOf(snapshots);
     }
 
     @Test

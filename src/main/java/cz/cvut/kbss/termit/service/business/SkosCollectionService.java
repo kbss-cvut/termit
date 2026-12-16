@@ -56,10 +56,15 @@ public class SkosCollectionService implements ChangeRecordProvider<SkosCollectio
     }
 
     @Transactional(readOnly = true)
+    public Page<SkosCollectionDto> findAll(String searchString, Pageable pageSpec) {
+        return repositoryService.findAll(searchString, pageSpec);
+    }
+
+    @Transactional(readOnly = true)
     public Page<SkosCollectionDto> findAll(
-            URI vocabularyUri, String searchString, String searchLanguage, Pageable pageable) {
+            URI vocabularyUri, String searchString, String searchLanguage, Pageable pageSpec) {
         final Vocabulary vocabulary = vocabularyService.getReference(vocabularyUri);
-        return repositoryService.findAll(vocabulary, searchString, searchLanguage, pageable);
+        return repositoryService.findAll(vocabulary, searchString, searchLanguage, pageSpec);
     }
 
     @Transactional
@@ -115,9 +120,9 @@ public class SkosCollectionService implements ChangeRecordProvider<SkosCollectio
     }
 
     @Transactional(readOnly = true)
-    public Page<HasIdentifier> findMembers(URI collectionUri, URI vocabularyUri, Pageable pageable) {
+    public Page<HasIdentifier> findMembers(URI collectionUri, URI vocabularyUri, Pageable pageSpec) {
         final Vocabulary vocabulary = vocabularyService.getReference(vocabularyUri);
-        return repositoryService.findMembers(collectionUri, vocabulary, pageable);
+        return repositoryService.findMembers(collectionUri, vocabulary, pageSpec);
     }
 
     @PreAuthorize("@vocabularyAuthorizationService.canRead(#vocabularyUri)")
@@ -169,9 +174,9 @@ public class SkosCollectionService implements ChangeRecordProvider<SkosCollectio
     @PreAuthorize("@vocabularyAuthorizationService.canModify(#vocabularyUri)")
     @Transactional(readOnly = true)
     public Page<HasIdentifier> findNonMembers(
-            URI collectionUri, URI vocabularyUri, String searchString, Pageable pageRequest) {
+            URI collectionUri, URI vocabularyUri, String searchString, Pageable pageSpec) {
         final Vocabulary vocabulary = vocabularyService.getReference(vocabularyUri);
-        return repositoryService.findNonMembers(collectionUri, vocabulary, searchString, pageRequest);
+        return repositoryService.findNonMembers(collectionUri, vocabulary, searchString, pageSpec);
     }
 
     @PreAuthorize("@vocabularyAuthorizationService.canModify(#vocabularyUri)")

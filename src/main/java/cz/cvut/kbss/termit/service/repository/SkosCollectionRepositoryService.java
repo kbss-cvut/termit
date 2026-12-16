@@ -59,6 +59,11 @@ public class SkosCollectionRepositoryService {
     }
 
     @Transactional(readOnly = true)
+    public Page<SkosCollectionDto> findAll(String searchString, Pageable pageSpec) {
+        return collectionDao.findAll(searchString, pageSpec);
+    }
+
+    @Transactional(readOnly = true)
     public Page<SkosCollectionDto> findAll(
             Vocabulary vocabulary, String searchString, String searchLanguage, Pageable pageable) {
         return collectionDao.findAll(vocabulary, searchString, searchLanguage, pageable);

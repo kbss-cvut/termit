@@ -59,7 +59,6 @@ public class SkosCollectionDao {
             GRAPH ?vocabulary {
                 ?collection a ?type ;
                     ?inScheme ?vocabulary .
-                FILTER(?type IN (?collectionTypes)) .
 
                 ?collection ?hasLabel ?primaryLabel .
                 FILTER(lang(?primaryLabel) = ?primaryLanguage)
@@ -90,8 +89,7 @@ public class SkosCollectionDao {
             GRAPH ?vocabulary {
                 {
                     # a different collection in vocabulary
-                    ?entity a ?type .
-                    FILTER(?type IN (?collectionTypes))
+                    ?entity a ?collectionType , ?type .
                     FILTER(?entity != ?collection)
                     ?entity ?hasCollectionLabel ?label .
                     BIND(0 AS ?priority)
@@ -116,9 +114,6 @@ public class SkosCollectionDao {
     private static final Set<URI> MEMBER_LABEL_PROPERTIES =
             Set.of(AbstractTerm_.labelPropertyIRI.toURI(), SkosCollection_.labelPropertyIRI.toURI());
 
-    private static final Set<URI> COLLECTION_TYPES =
-            Set.of(TermCollection_.entityClassIRI.toURI(), OrderedTermCollection_.entityClassIRI.toURI());
-
     private final EntityManager em;
 
     private final DescriptorFactory descriptorFactory;
@@ -130,6 +125,77 @@ public class SkosCollectionDao {
 
     private Descriptor descriptor(Vocabulary vocabulary) {
         return descriptorFactory.assetDescriptor(vocabulary.getUri());
+    }
+
+    /**
+     * Finds all collections (both ordered and unordered) whose label matches the specified search string (regardless of
+     * language).
+     *
+     * <p>The collections are sorted by their identifier
+     *
+     * @param searchString (Optional) search string to filter collections by
+     * @param pageable Page specification
+     * @return Page of collection DTOs
+     */
+    public Page<SkosCollectionDto> findAll(String searchString, Pageable pageable) {
+        Objects.requireNonNull(pageable);
+        try {
+            final TypedQuery<SkosCollectionDto> query;
+            if (Utils.isBlank(searchString)) {
+                query = em.createNativeQuery("""
+                                                     SELECT ?c WHERE {
+                                                        ?c a ?type .
+                                                        FILTER NOT EXISTS { ?c a ?snapshotType . }
+                                                     } ORDER BY ?c
+                                                     """, SkosCollectionDto.class)
+                        .setParameter("type", SkosCollection_.entityClassIRI);
+            } else {
+                query = em.createNativeQuery("""
+                                                     SELECT ?c WHERE {
+                                                        ?c a ?type ;
+                                                           ?hasLabel ?label .
+                                                        FILTER CONTAINS(LCASE(?label), LCASE(?searchString))
+                                                        FILTER NOT EXISTS { ?c a ?snapshotType . }
+                                                     }
+                                                     """, SkosCollectionDto.class)
+                        .setParameter("type", SkosCollection_.entityClassIRI)
+                        .setParameter("searchString", searchString);
+            }
+            query.setParameter(
+                    "snapshotType", URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_c_version_of_collection));
+            query.setFirstResult((int) pageable.getOffset());
+            query.setMaxResults(pageable.getPageSize());
+            final List<SkosCollectionDto> results = query.getResultList();
+            return PageableExecutionUtils.getPage(results, pageable, () -> countAll(searchString));
+        } catch (RuntimeException e) {
+            throw new PersistenceException("Unable to retrieve collections.", e);
+        }
+    }
+
+    private long countAll(String searchString) {
+        final TypedQuery<Integer> query;
+        if (Utils.isBlank(searchString)) {
+            query = em.createNativeQuery("""
+                                                 SELECT (COUNT(?c) AS ?cnt) WHERE {
+                                                    ?c a ?type .
+                                                    FILTER NOT EXISTS { ?c a ?snapshotType . }
+                                                 }
+                                                 """, Integer.class).setParameter("type", SkosCollection_.entityClassIRI);
+        } else {
+            query = em.createNativeQuery("""
+                                                 SELECT (COUNT(?c) AS ?cnt) WHERE {
+                                                    ?c a ?type ;
+                                                       ?hasLabel ?label .
+                                                    FILTER CONTAINS(LCASE(?label), LCASE(?searchString))
+                                                    FILTER NOT EXISTS { ?c a ?snapshotType . }
+                                                 }
+                                                 """, Integer.class)
+                    .setParameter("type", SkosCollection_.entityClassIRI)
+                    .setParameter("searchString", searchString);
+        }
+        return query.setParameter(
+                        "snapshotType", URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_c_version_of_collection))
+                .getSingleResult();
     }
 
     /**
@@ -209,7 +275,7 @@ public class SkosCollectionDao {
         }
         return query.setParameter("vocabulary", vocabulary.getUri())
                 .setParameter("inScheme", SkosCollection_.vocabularyPropertyIRI)
-                .setParameter("collectionTypes", COLLECTION_TYPES)
+                .setParameter("type", SkosCollection_.entityClassIRI)
                 .setParameter("hasLabel", SkosCollection_.labelPropertyIRI.toURI())
                 .setParameter("language", searchLanguage)
                 .setParameter("primaryLanguage", vocabulary.getPrimaryLanguage())
@@ -240,8 +306,8 @@ public class SkosCollectionDao {
      * @param clazz the type of the collection
      * @param collectionUri the identifier of the collection
      * @param vocabulary the vocabulary of the collection
-     * @return the collection wrapped in an {@code Optional}
      * @param <T> {@link TermCollection} or {@link OrderedTermCollection}
+     * @return the collection wrapped in an {@code Optional}
      * @implNote Note that ordered collection can be represented as unordered, but its updates are in such case
      *     prohibited.
      */
@@ -301,15 +367,15 @@ public class SkosCollectionDao {
         try {
             final List<URI> identifiers = em.createNativeQuery(
                             """
-                            SELECT DISTINCT ?member WHERE {
-                                ?collection ?hasMember ?member .
-                                OPTIONAL {
-                                    ?member ?hasLabel ?label .
-                                    FILTER(?hasLabel IN (?labelProperties))
-                                    FILTER(lang(?label) = ?primaryLanguage)
-                                }
-                            } ORDER BY
-                            """ + buildSortClause(pageable, "?label", "?member"), URI.class)
+                                                            SELECT DISTINCT ?member WHERE {
+                                                                ?collection ?hasMember ?member .
+                                                                OPTIONAL {
+                                                                    ?member ?hasLabel ?label .
+                                                                    FILTER(?hasLabel IN (?labelProperties))
+                                                                    FILTER(lang(?label) = ?primaryLanguage)
+                                                                }
+                                                            } ORDER BY
+                                                            """ + buildSortClause(pageable, "?label", "?member"), URI.class)
                     .setParameter("collection", collection.getUri())
                     .setParameter("hasMember", TermCollection_.membersPropertyIRI.toURI())
                     .setParameter("labelProperties", MEMBER_LABEL_PROPERTIES)
@@ -423,12 +489,12 @@ public class SkosCollectionDao {
         Objects.requireNonNull(vocabulary);
         Objects.requireNonNull(identifiers);
         return em.createNativeQuery("""
-                 SELECT ?entity (GROUP_CONCAT(DISTINCT STR(?type); SEPARATOR="%s") AS ?types) WHERE {
-                     ?entity a ?type ;
-                         ?inScheme ?vocabulary .
-                     FILTER(?entity IN (?ids))
-                 } GROUP BY ?entity
-                 """.formatted(Constants.GROUP_CONCAT_SEPARATOR), TypeAwareEntity.RESULTSET_MAPPING)
+                                            SELECT ?entity (GROUP_CONCAT(DISTINCT STR(?type); SEPARATOR="%s") AS ?types) WHERE {
+                                                ?entity a ?type ;
+                                                    ?inScheme ?vocabulary .
+                                                FILTER(?entity IN (?ids))
+                                            } GROUP BY ?entity
+                                            """.formatted(Constants.GROUP_CONCAT_SEPARATOR), TypeAwareEntity.RESULTSET_MAPPING)
                 .setParameter("inScheme", URI.create(SKOS.IN_SCHEME))
                 .setParameter("vocabulary", vocabulary.getUri())
                 .setParameter("ids", identifiers);
@@ -490,18 +556,6 @@ public class SkosCollectionDao {
         Objects.requireNonNull(skosCollection.getUri(), "Collection identifier must not be null!");
         try {
             em.remove(skosCollection);
-            // FIXME: Workaround until JOPA GH-508 is fixed
-            // https://github.com/kbss-cvut/jopa/issues/508
-            em.createNativeQuery("""
-                    DELETE WHERE {
-                        GRAPH ?context {
-                            ?collection ?pred ?obj
-                         }
-                    }
-                    """)
-                    .setParameter("context", vocabulary)
-                    .setParameter("collection", skosCollection.getUri())
-                    .executeUpdate();
             evictCache(skosCollection, vocabulary);
         } catch (RuntimeException e) {
             throw new PersistenceException(
@@ -551,12 +605,12 @@ public class SkosCollectionDao {
         try {
             final Query query = em.createNativeQuery(
                     """
-                    SELECT ?entity (GROUP_CONCAT(DISTINCT STR(?type); SEPARATOR="%s") AS ?types) WHERE {
-                    """.formatted(Constants.GROUP_CONCAT_SEPARATOR)
+                            SELECT ?entity (GROUP_CONCAT(DISTINCT STR(?type); SEPARATOR="%s") AS ?types) WHERE {
+                            """.formatted(Constants.GROUP_CONCAT_SEPARATOR)
                             + FIND_NON_MEMBERS_PATTERN + """
-                    } GROUP BY ?entity ?priority ?label
-                    ORDER BY ASC(?priority)
-                    """ + buildSortClause(pageRequest, "?label", "?entity"),
+                            } GROUP BY ?entity ?priority ?label
+                            ORDER BY ASC(?priority)
+                            """ + buildSortClause(pageRequest, "?label", "?entity"),
                     TypeAwareEntity.RESULTSET_MAPPING);
             bindFindNonMembersPattern(query, collectionUri, vocabulary, searchString);
             @SuppressWarnings("unchecked")
@@ -591,7 +645,7 @@ public class SkosCollectionDao {
                 .setParameter("vocabulary", vocabulary.getUri())
                 .setParameter("inScheme", SkosCollection_.vocabularyPropertyIRI)
                 .setParameter("language", vocabulary.getPrimaryLanguage())
-                .setParameter("collectionTypes", COLLECTION_TYPES)
+                .setParameter("collectionType", SkosCollection_.entityClassIRI)
                 .setParameter("hasCollectionLabel", SkosCollection_.labelPropertyIRI)
                 .setParameter("termType", Term_.entityClassIRI)
                 .setParameter("hasTermLabel", Term_.labelPropertyIRI)
@@ -609,21 +663,21 @@ public class SkosCollectionDao {
         try {
             final Query query = em.createNativeQuery(
                             """
-                    SELECT DISTINCT ?collection ?vocabulary (GROUP_CONCAT(DISTINCT STR(?type); SEPARATOR="%s") AS ?types) WHERE {
-                        GRAPH ?vocabulary {
-                            ?collection a ?type ;
-                                ?hasMember|(?hasMemberList/?listRest*/?listFirst) ?member ;
-                                ?inVocabulary ?vocabulary .
-                            FILTER(?type IN (?collectionTypes)) .
-                        }
-                    } GROUP BY ?collection ?vocabulary
-                    """.formatted(Constants.GROUP_CONCAT_SEPARATOR),
+                                                  SELECT DISTINCT ?collection ?vocabulary (GROUP_CONCAT(DISTINCT STR(?type); SEPARATOR="%s") AS ?types) WHERE {
+                                                      GRAPH ?vocabulary {
+                                                          ?collection a ?collectionType ;
+                                                              ?hasMember|(?hasMemberList/?listRest*/?listFirst) ?member ;
+                                                              ?inVocabulary ?vocabulary .
+                                                          ?collection a ?type .
+                                                      }
+                                                  } GROUP BY ?collection ?vocabulary
+                                                  """.formatted(Constants.GROUP_CONCAT_SEPARATOR),
                             SkosCollectionDto.COLLECTION_WITH_VOCABULARY_MAPPING)
                     .setParameter("hasMember", TermCollection_.membersPropertyIRI)
                     .setParameter("hasMemberList", OrderedTermCollection_.membersPropertyIRI)
                     .setParameter("listRest", URI.create(RDF.REST))
                     .setParameter("listFirst", URI.create(RDF.FIRST))
-                    .setParameter("collectionTypes", COLLECTION_TYPES)
+                    .setParameter("collectionType", SkosCollection_.entityClassIRI)
                     .setParameter("member", memberUri)
                     .setParameter("inVocabulary", SkosCollection_.vocabularyPropertyIRI);
 
@@ -650,29 +704,28 @@ public class SkosCollectionDao {
     public void removeAllCollections(Vocabulary vocabulary) {
         try {
             em.createNativeQuery("""
-                DELETE {
-                    GRAPH ?vocabulary {
-                        ?collection ?predicate ?object .
-                        ?listNode ?listPredicate ?listObject .
-                    }
-                } WHERE {
-                    GRAPH ?vocabulary {
-                        ?collection a ?type ;
-                            ?inVocabulary ?vocabulary .
-                        FILTER(?type IN (?collectionTypes)) .
-                        {
-                            # triples of the collection itself
-                            ?collection ?predicate ?object .
-                        } UNION {
-                            # triples of the list nodes holding members of an ordered collection
-                            ?collection ?hasMemberList/?listRest* ?listNode .
-                            ?listNode ?listPredicate ?listObject .
-                        }
-                    }
-                }
-            """)
+                                             DELETE {
+                                                 GRAPH ?vocabulary {
+                                                     ?collection ?predicate ?object .
+                                                     ?listNode ?listPredicate ?listObject .
+                                                 }
+                                             } WHERE {
+                                                 GRAPH ?vocabulary {
+                                                     ?collection a ?collectionType ;
+                                                         ?inVocabulary ?vocabulary .
+                                                     {
+                                                         # triples of the collection itself
+                                                         ?collection ?predicate ?object .
+                                                     } UNION {
+                                                         # triples of the list nodes holding members of an ordered collection
+                                                         ?collection ?hasMemberList/?listRest* ?listNode .
+                                                         ?listNode ?listPredicate ?listObject .
+                                                     }
+                                                 }
+                                             }
+                                         """)
                     .setParameter("vocabulary", vocabulary.getUri())
-                    .setParameter("collectionTypes", COLLECTION_TYPES)
+                    .setParameter("collectionType", SkosCollection_.entityClassIRI)
                     .setParameter("inVocabulary", SkosCollection_.vocabularyPropertyIRI)
                     .setParameter("hasMemberList", OrderedTermCollection_.membersPropertyIRI)
                     .setParameter("listRest", URI.create(RDF.REST))

@@ -65,6 +65,30 @@ public class SkosCollectionController extends BaseController {
 
     @Operation(
             security = {@SecurityRequirement(name = "bearer-key")},
+            description = "Gets all collections, optionally matching the specified search string.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Page of collections."),
+    })
+    @GetMapping(value = "/collections")
+    public ResponseEntity<List<SkosCollectionDto>> getAll(
+            @Parameter(description = ApiDocConstants.PAGE_SIZE_DESCRIPTION)
+                    @RequestParam(name = QueryParams.PAGE_SIZE, required = false)
+                    Integer pageSize,
+            @Parameter(description = ApiDocConstants.PAGE_NO_DESCRIPTION)
+                    @RequestParam(name = QueryParams.PAGE, required = false)
+                    Integer pageNo,
+            @Parameter(description = "String by which to filter the collections (their label).")
+                    @RequestParam(name = "searchString", required = false)
+                    String searchString) {
+        final Page<SkosCollectionDto> result =
+                collectionService.findAll(searchString, createPageRequest(pageSize, pageNo));
+        return ResponseEntity.ok()
+                .header(Constants.X_TOTAL_COUNT_HEADER, Long.toString(result.getTotalElements()))
+                .body(result.getContent());
+    }
+
+    @Operation(
+            security = {@SecurityRequirement(name = "bearer-key")},
             description = "Gets collections from the vocabulary with the specified identifier. "
                     + "Collections with a label in the search language are placed first, "
                     + "then ordered by their labels in the vocabulary primary language.")
@@ -92,7 +116,7 @@ public class SkosCollectionController extends BaseController {
             @Parameter(description = ApiDocConstants.PAGE_NO_DESCRIPTION)
                     @RequestParam(name = QueryParams.PAGE, required = false)
                     Integer pageNo,
-            @Parameter(description = "String by which to filter the collections (their title).")
+            @Parameter(description = "String by which to filter the collections (their label).")
                     @RequestParam(name = "searchString", required = false)
                     String searchString,
             @Parameter(description = "The language tag of the search string, defaults to vocabulary primary language")
