@@ -51,6 +51,7 @@ public class DuplicateSymmetricRelationshipPruner {
         tq.setBinding("relationship", relationship);
         tq.setIncludeInferred(false); // Only explicit assertions
         try (final TupleQueryResult res = tq.evaluate()) {
+            LOG.trace("Retrieved duplicate assertions, pruning...");
             while (res.hasNext()) {
                 final BindingSet bs = res.next();
                 final IRI x = (IRI) bs.getValue("x");
@@ -61,5 +62,6 @@ public class DuplicateSymmetricRelationshipPruner {
                 }
             }
         }
+        LOG.trace("Pruning duplicate assertions finished.");
     }
 }
