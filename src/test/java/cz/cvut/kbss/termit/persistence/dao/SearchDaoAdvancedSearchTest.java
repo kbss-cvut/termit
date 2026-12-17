@@ -87,29 +87,34 @@ class SearchDaoAdvancedSearchTest extends BaseDaoTestRunner {
 
     private List<Term> generateTerms() {
         final List<Term> newTerms = new ArrayList<>(10);
-        for (int i = 0; i < Generator.randomInt(5, 10); i++) {
-            final boolean randomBool = Generator.randomBoolean();
+        boolean wasTrue = false;
+        int threshold = Generator.randomInt(5, 10);
+        for (int i = 0; i < threshold; i++) {
+            final boolean randomBoolean = Generator.randomBoolean();
+            wasTrue = wasTrue || randomBoolean;
+            // Ensure we have true at least once
+            final boolean actualBool = !wasTrue && i >= threshold - 1 || randomBoolean;
             final Term term = new Term();
             term.setUri(Generator.generateUri());
-            setPrimaryLabel(term, randomBool ? "Matching label " + i : "Unknown label " + i);
+            setPrimaryLabel(term, actualBool ? "Matching label " + i : "Unknown label " + i);
             vocabulary.addRootTerm(term);
             term.setVocabulary(vocabulary.getUri());
-            if (randomBool) {
+            if (actualBool) {
                 term.setState(Generator.generateUri());
             }
             term.addType(TYPES[Generator.randomIndex(TYPES)]);
             term.setNotations(Set.of(
                     String.valueOf(Constants.LETTERS.charAt(Generator.randomInt(0, Constants.LETTERS.length())))));
             term.setExamples(Set.of(MultilingualString.create(
-                    (randomBool ? "Matching" : "Unknown") + " example " + i, Environment.LANGUAGE)));
+                    (actualBool ? "Matching" : "Unknown") + " example " + i, Environment.LANGUAGE)));
             term.setProperties(new HashMap<>(Map.of(
                     INTEGER_PROPERTY, Set.of(i),
                     MULTILINGUAL_PROPERTY,
                             Set.of(new MultilingualString(Map.of(
                                     Environment.LANGUAGE,
-                                    (randomBool ? "Matching" : "Unknown") + " editorial note " + i,
+                                    (actualBool ? "Matching" : "Unknown") + " editorial note " + i,
                                     "cs",
-                                    randomBool ? "unknown" : "matching"))))));
+                                    actualBool ? "unknown" : "matching"))))));
             newTerms.add(term);
         }
         newTerms.sort(Comparator.comparing(Environment::getPrimaryLabel));
