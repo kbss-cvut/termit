@@ -74,24 +74,30 @@ public class TermRelationshipAnnotationDao {
     @Nonnull
     public List<TermRelationshipAnnotation> findAllForSubject(@Nonnull Term term) {
         Objects.requireNonNull(term);
+        final List<CustomAttribute> annotationProperties = dataDao.findAllCustomAttributes(
+                List.of(CustomAttributeSpecifications.hasDomain(URI.create(RDF.STATEMENT))));
+        if (annotationProperties.isEmpty()) {
+            return List.of();
+        }
         final URI context = vocabularyContextMapper.getVocabularyContext(term.getVocabulary());
         return Stream.concat(
-                        findAnnotationsForSubject(term, context).stream(),
-                        findAnnotationsForInverseSideOfSymmetricProperties(term).stream())
+                        findAnnotationsForSubject(term, context, annotationProperties).stream(),
+                        findAnnotationsForInverseSideOfSymmetricProperties(term, annotationProperties).stream())
                 .toList();
     }
 
-    private List<TermRelationshipAnnotation> findAnnotationsForSubject(Term term, URI context) {
-        final List<CustomAttribute> annotationProperties = dataDao.findAllCustomAttributes(
-                List.of(CustomAttributeSpecifications.hasDomain(URI.create(RDF.STATEMENT))));
+    private List<TermRelationshipAnnotation> findAnnotationsForSubject(
+            Term term, URI context, List<CustomAttribute> annotationProperties) {
         return (List<TermRelationshipAnnotation>) em.createNativeQuery("""
                                                                                SELECT DISTINCT ?subject ?predicate ?object ?attribute ?value WHERE {
                                                                                GRAPH ?g {
-                                                                               << ?subject ?predicate ?object >> ?attribute ?value . }
+                                                                                 << ?subject ?predicate ?object >> ?attribute ?value .
+                                                                                 FILTER (?attribute IN (?atts))
+                                                                               }
                                                                                }""", "TermRelationshipAnnotation")
                 .setParameter("g", context)
                 .setParameter("subject", term)
-                .setParameter("attribute", annotationProperties)
+                .setParameter("atts", annotationProperties)
                 .getResultStream()
                 .collect(new TermRelationshipAnnotationCollector());
     }
@@ -100,11 +106,11 @@ public class TermRelationshipAnnotationDao {
      * Retrieves annotations for the inverse side of symmetric SKOS properties.
      *
      * @param term Term whose relationship annotations to retrieve
+     * @param annotationProperties Properties used to annotate relationships
      * @return List of resolved annotations
      */
-    private List<TermRelationshipAnnotation> findAnnotationsForInverseSideOfSymmetricProperties(Term term) {
-        final List<CustomAttribute> annotationProperties = dataDao.findAllCustomAttributes(
-                List.of(CustomAttributeSpecifications.hasDomain(URI.create(RDF.STATEMENT))));
+    private List<TermRelationshipAnnotation> findAnnotationsForInverseSideOfSymmetricProperties(
+            Term term, List<CustomAttribute> annotationProperties) {
         final List<CustomAttribute> symmetricProperties =
                 dataDao.findAllCustomAttributes(List.of(CustomAttributeSpecifications.isSymmetric()));
         final List<URI> allSymmetricProperties = Stream.concat(

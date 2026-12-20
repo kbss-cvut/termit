@@ -78,6 +78,62 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
                         new RdfRelationship(SUBJECT, URI.create(SKOS.BROADER), OBJECT), ANNOTATION_PROPERTY, true)));
     }
 
+    @Test
+    void findAllForSubjectExcludesOtherSubjectsWhenMultipleAnnotationPropertiesExist() {
+        final String data = """
+                @prefix t: <http://onto.fel.cvut.cz/ontologies/application/termit/> .
+                @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+                @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+                <http://onto.fel.cvut.cz/ontologies/application/termit> {
+                    <http://onto.fel.cvut.cz/ontologies/application/termit> a skos:ConceptScheme .
+                    t:subject a skos:Concept ;
+                        skos:prefLabel "Subject"@en ;
+                        skos:inScheme <http://onto.fel.cvut.cz/ontologies/application/termit> ;
+                        skos:broader t:object .
+                    t:other a skos:Concept ; skos:broader t:object .
+                    t:object a skos:Concept .
+                    << t:subject skos:broader t:object >> t:approved true .
+                    << t:other skos:broader t:object >> t:approved false ; t:reviewed true .
+                }
+                t:custom-attributes {
+                    t:approved a t:custom-attribute ; rdfs:label "Approved"@en ; rdfs:domain rdf:Statement .
+                    t:reviewed a t:custom-attribute ; rdfs:label "Reviewed"@en ; rdfs:domain rdf:Statement .
+                }
+                """;
+        transactional(() -> loadData(data));
+
+        final Term term = em.find(Term.class, SUBJECT);
+        final List<TermRelationshipAnnotation> result = sut.findAllForSubject(term);
+
+        assertEquals(
+                List.of(new TermRelationshipAnnotation(
+                        new RdfRelationship(SUBJECT, URI.create(SKOS.BROADER), OBJECT), ANNOTATION_PROPERTY, true)),
+                result);
+    }
+
+    @Test
+    void findAllForSubjectReturnsEmptyWhenNoAnnotationPropertiesAreConfigured() {
+        final String data = """
+                @prefix t: <http://onto.fel.cvut.cz/ontologies/application/termit/> .
+                @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+                <http://onto.fel.cvut.cz/ontologies/application/termit> {
+                    <http://onto.fel.cvut.cz/ontologies/application/termit> a skos:ConceptScheme .
+                    t:subject a skos:Concept ;
+                        skos:prefLabel "Subject"@en ;
+                        skos:inScheme <http://onto.fel.cvut.cz/ontologies/application/termit> ;
+                        skos:broader t:object .
+                    t:object a skos:Concept .
+                    << t:subject skos:broader t:object >> t:approved true .
+                }
+                """;
+        transactional(() -> loadData(data));
+
+        assertTrue(sut.findAllForSubject(em.find(Term.class, SUBJECT)).isEmpty());
+    }
+
     private void loadData(String data) {
         final Repository repo = em.unwrap(Repository.class);
         try (final RepositoryConnection conn = repo.getConnection()) {
