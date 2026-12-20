@@ -132,8 +132,8 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
     @Test
     void findAllReturnsVocabulariesOrderedByName() {
         final List<Vocabulary> vocabularies = IntStream.range(0, 5)
-                                                       .mapToObj(_ -> Generator.generateVocabularyWithId())
-                                                       .collect(Collectors.toList());
+                .mapToObj(_ -> Generator.generateVocabularyWithId())
+                .collect(Collectors.toList());
         transactional(() -> vocabularies.forEach(v -> em.persist(v, descriptorFor(v))));
 
         final List<Vocabulary> result = sut.findAll();
@@ -327,9 +327,9 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         final ArgumentCaptor<ApplicationEvent> captor = ArgumentCaptor.forClass(ApplicationEvent.class);
         verify(eventPublisher, atLeastOnce()).publishEvent(captor.capture());
         final Optional<AssetPersistEvent> evt = captor.getAllValues().stream()
-                                                      .filter(AssetPersistEvent.class::isInstance)
-                                                      .map(AssetPersistEvent.class::cast)
-                                                      .findFirst();
+                .filter(AssetPersistEvent.class::isInstance)
+                .map(AssetPersistEvent.class::cast)
+                .findFirst();
         assertTrue(evt.isPresent());
         assertEquals(voc, evt.get().getAsset());
     }
@@ -370,9 +370,9 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         final ArgumentCaptor<ApplicationEvent> captor = ArgumentCaptor.forClass(ApplicationEvent.class);
         verify(eventPublisher, atLeastOnce()).publishEvent(captor.capture());
         final Optional<AssetUpdateEvent> evt = captor.getAllValues().stream()
-                                                     .filter(AssetUpdateEvent.class::isInstance)
-                                                     .map(AssetUpdateEvent.class::cast)
-                                                     .findFirst();
+                .filter(AssetUpdateEvent.class::isInstance)
+                .map(AssetUpdateEvent.class::cast)
+                .findFirst();
         assertTrue(evt.isPresent());
         assertEquals(voc, evt.get().getAsset());
     }
@@ -404,17 +404,17 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
 
         final List<AggregatedChangeInfo> result = sut.getChangesOfContent(vocabulary);
         result.stream()
-              .filter(r -> r.hasType(cz.cvut.kbss.termit.util.Vocabulary.s_c_creation_of_entity))
-              .forEach(r -> {
-                  assertTrue(persists.containsKey(r.getDate()));
-                  assertEquals(persists.get(r.getDate()), r.getCount());
-              });
+                .filter(r -> r.hasType(cz.cvut.kbss.termit.util.Vocabulary.s_c_creation_of_entity))
+                .forEach(r -> {
+                    assertTrue(persists.containsKey(r.getDate()));
+                    assertEquals(persists.get(r.getDate()), r.getCount());
+                });
         result.stream()
-              .filter(r -> r.hasType(cz.cvut.kbss.termit.util.Vocabulary.s_c_update_of_entity))
-              .forEach(r -> {
-                  assertTrue(updates.containsKey(r.getDate()));
-                  assertEquals(updates.get(r.getDate()), r.getCount());
-              });
+                .filter(r -> r.hasType(cz.cvut.kbss.termit.util.Vocabulary.s_c_update_of_entity))
+                .forEach(r -> {
+                    assertTrue(updates.containsKey(r.getDate()));
+                    assertEquals(updates.get(r.getDate()), r.getCount());
+                });
     }
 
     private Map<LocalDate, Integer> resolveExpectedPersists(
@@ -422,29 +422,22 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         final Map<LocalDate, Integer> persists = new HashMap<>();
         // Expect at most one persist record
         removeDuplicateDailyRecords(oneChanges, PersistChangeRecord.class).stream()
-                                                                          .filter(ch -> ch instanceof PersistChangeRecord)
-                                                                          .forEach(ch -> persists.put(
-                                                                                  LocalDate.ofInstant(ch.getTimestamp(),
-                                                                                                      ZoneId.systemDefault()),
-                                                                                  1));
+                .filter(ch -> ch instanceof PersistChangeRecord)
+                .forEach(ch -> persists.put(LocalDate.ofInstant(ch.getTimestamp(), ZoneId.systemDefault()), 1));
         removeDuplicateDailyRecords(twoChanges, PersistChangeRecord.class).stream()
-                                                                          .filter(ch -> ch instanceof PersistChangeRecord)
-                                                                          .forEach(ch -> persists.compute(
-                                                                                  LocalDate.ofInstant(ch.getTimestamp(),
-                                                                                                      ZoneId.systemDefault()),
-                                                                                  (_, v) -> v == null ? 1 : 2));
+                .filter(ch -> ch instanceof PersistChangeRecord)
+                .forEach(ch -> persists.compute(
+                        LocalDate.ofInstant(ch.getTimestamp(), ZoneId.systemDefault()), (_, v) -> v == null ? 1 : 2));
         return persists;
     }
 
-    /**
-     * Ensures there is at most one change record per day.
-     */
+    /** Ensures there is at most one change record per day. */
     private Collection<AbstractChangeRecord> removeDuplicateDailyRecords(
             Collection<AbstractChangeRecord> records, Class<? extends AbstractChangeRecord> type) {
         final Map<LocalDate, AbstractChangeRecord> map = new HashMap<>();
         records.stream()
-               .filter(type::isInstance)
-               .forEach(r -> map.put(LocalDate.ofInstant(r.getTimestamp(), ZoneId.systemDefault()), r));
+                .filter(type::isInstance)
+                .forEach(r -> map.put(LocalDate.ofInstant(r.getTimestamp(), ZoneId.systemDefault()), r));
         return map.values();
     }
 
@@ -452,17 +445,12 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
             List<AbstractChangeRecord> oneChanges, List<AbstractChangeRecord> twoChanges) {
         final Map<LocalDate, Integer> updates = new HashMap<>();
         removeDuplicateDailyRecords(oneChanges, UpdateChangeRecord.class).stream()
-                                                                         .filter(ch -> ch instanceof UpdateChangeRecord)
-                                                                         .forEach(ch -> updates.put(
-                                                                                 LocalDate.ofInstant(ch.getTimestamp(),
-                                                                                                     ZoneId.systemDefault()),
-                                                                                 1));
+                .filter(ch -> ch instanceof UpdateChangeRecord)
+                .forEach(ch -> updates.put(LocalDate.ofInstant(ch.getTimestamp(), ZoneId.systemDefault()), 1));
         removeDuplicateDailyRecords(twoChanges, UpdateChangeRecord.class).stream()
-                                                                         .filter(ch -> ch instanceof UpdateChangeRecord)
-                                                                         .forEach(ch -> updates.compute(
-                                                                                 LocalDate.ofInstant(ch.getTimestamp(),
-                                                                                                     ZoneId.systemDefault()),
-                                                                                 (_, v) -> v == null ? 1 : 2));
+                .filter(ch -> ch instanceof UpdateChangeRecord)
+                .forEach(ch -> updates.compute(
+                        LocalDate.ofInstant(ch.getTimestamp(), ZoneId.systemDefault()), (_, v) -> v == null ? 1 : 2));
         return updates;
     }
 
@@ -470,8 +458,8 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
     void getTermCountRetrievesNumberOfTermsInVocabulary() {
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         final List<Term> terms = IntStream.range(0, 10)
-                                          .mapToObj(_ -> Generator.generateTermWithId(vocabulary.getUri()))
-                                          .toList();
+                .mapToObj(_ -> Generator.generateTermWithId(vocabulary.getUri()))
+                .toList();
         transactional(() -> {
             em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary));
             terms.forEach(t -> em.persist(t, descriptorFactory.termDescriptor(t)));
@@ -492,13 +480,12 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         final Descriptor descriptor = descriptorFactory.vocabularyDescriptor(vocabulary);
         transactional(() -> em.persist(vocabulary, descriptor));
         final List<Vocabulary> snapshots = IntStream.range(0, 5)
-                                                    .mapToObj(i -> {
-                                                        final Instant timestamp =
-                                                                Instant.now().truncatedTo(ChronoUnit.SECONDS)
-                                                                       .minusSeconds(i * 2L);
-                                                        return generateSnapshotStub(vocabulary, timestamp);
-                                                    })
-                                                    .collect(Collectors.toList());
+                .mapToObj(i -> {
+                    final Instant timestamp =
+                            Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(i * 2L);
+                    return generateSnapshotStub(vocabulary, timestamp);
+                })
+                .collect(Collectors.toList());
 
         final List<Snapshot> result = sut.findSnapshots(vocabulary);
         assertEquals(snapshots.size(), result.size());
@@ -593,7 +580,7 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         final List<Vocabulary> result = sut.findAll();
         assertThat(result, hasItem(vocabulary));
         assertTrue(result.stream()
-                         .noneMatch(v -> v.hasType(cz.cvut.kbss.termit.util.Vocabulary.s_c_version_of_vocabulary)));
+                .noneMatch(v -> v.hasType(cz.cvut.kbss.termit.util.Vocabulary.s_c_version_of_vocabulary)));
     }
 
     @Test
@@ -634,8 +621,8 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
     void removeVocabularyRemovesVocabularyAndAllTermsWithoutDocument() {
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         final List<Term> terms = IntStream.range(0, 10)
-                                          .mapToObj(_ -> Generator.generateTermWithId(vocabulary.getUri()))
-                                          .toList();
+                .mapToObj(_ -> Generator.generateTermWithId(vocabulary.getUri()))
+                .toList();
         final Document doc = Generator.generateDocumentWithId();
         vocabulary.setDocument(doc);
         transactional(() -> {
@@ -648,32 +635,31 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         final String query = "ASK { ?x a ?type }";
         // vocabulary removed
         assertFalse(em.createNativeQuery(query, Boolean.class)
-                      .setParameter("type", URI.create(SKOS.CONCEPT_SCHEME))
-                      .getSingleResult());
+                .setParameter("type", URI.create(SKOS.CONCEPT_SCHEME))
+                .getSingleResult());
 
         // all terms removed
         assertFalse(em.createNativeQuery(query, Boolean.class)
-                      .setParameter("type", URI.create(SKOS.CONCEPT))
-                      .getSingleResult());
+                .setParameter("type", URI.create(SKOS.CONCEPT))
+                .getSingleResult());
 
         // document not removed
         assertTrue(em.createNativeQuery(query, Boolean.class)
-                     .setParameter("type", URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_c_document))
-                     .getSingleResult());
+                .setParameter("type", URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_c_document))
+                .getSingleResult());
 
         // vocabulary removed from cache
         assertFalse(em.getEntityManagerFactory()
-                      .getCache()
-                      .contains(Vocabulary.class, vocabulary.getUri(),
-                                descriptorFactory.vocabularyDescriptor(vocabulary)));
+                .getCache()
+                .contains(Vocabulary.class, vocabulary.getUri(), descriptorFactory.vocabularyDescriptor(vocabulary)));
     }
 
     @Test
     void removePublishesEventAndDropsGraph() {
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         final List<Term> terms = IntStream.range(0, 10)
-                                          .mapToObj(_ -> Generator.generateTermWithId(vocabulary.getUri()))
-                                          .toList();
+                .mapToObj(_ -> Generator.generateTermWithId(vocabulary.getUri()))
+                .toList();
         final Document doc = Generator.generateDocumentWithId();
         vocabulary.setDocument(doc);
         transactional(() -> {
@@ -683,8 +669,8 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         });
 
         assertTrue(em.createNativeQuery("ASK WHERE { GRAPH ?vocabulary { ?s ?p ?o }}", Boolean.class)
-                     .setParameter("vocabulary", vocabulary.getUri())
-                     .getSingleResult());
+                .setParameter("vocabulary", vocabulary.getUri())
+                .getSingleResult());
 
         transactional(() -> sut.remove(vocabulary));
 
@@ -692,17 +678,17 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         verify(eventPublisher, atLeastOnce()).publishEvent(eventCaptor.capture());
 
         VocabularyWillBeRemovedEvent event = (VocabularyWillBeRemovedEvent) eventCaptor.getAllValues().stream()
-                                                                                       .filter(e -> e instanceof VocabularyWillBeRemovedEvent)
-                                                                                       .findAny()
-                                                                                       .orElseThrow();
+                .filter(e -> e instanceof VocabularyWillBeRemovedEvent)
+                .findAny()
+                .orElseThrow();
 
         assertNotNull(event);
 
         assertEquals(event.getVocabularyIri(), vocabulary.getUri());
 
         assertFalse(em.createNativeQuery("ASK WHERE{ GRAPH ?vocabulary { ?s ?p ?o }}", Boolean.class)
-                      .setParameter("vocabulary", vocabulary.getUri())
-                      .getSingleResult());
+                .setParameter("vocabulary", vocabulary.getUri())
+                .getSingleResult());
     }
 
     @Test
@@ -740,13 +726,12 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
                                                           ?vocabulary ?relation ?secondVocabulary .
                                                       }
                                                       """, Boolean.class)
-                           .setParameter("vocabulary", vocabulary.getUri())
-                           .setParameter("secondVocabulary", secondVocabulary.getUri())
-                           .setParameter(
-                                   "vocabularyType",
-                                   URI.create(EntityToOwlClassMapper.getOwlClassForEntity(Vocabulary.class)))
-                           .setParameter("relation", relation)
-                           .getSingleResult();
+                .setParameter("vocabulary", vocabulary.getUri())
+                .setParameter("secondVocabulary", secondVocabulary.getUri())
+                .setParameter(
+                        "vocabularyType", URI.create(EntityToOwlClassMapper.getOwlClassForEntity(Vocabulary.class)))
+                .setParameter("relation", relation)
+                .getSingleResult();
 
         assertTrue(result);
     }
@@ -755,9 +740,7 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         return Constants.SKOS_CONCEPT_MATCH_RELATIONSHIPS;
     }
 
-    /**
-     * secondTerm - relation - term
-     */
+    /** secondTerm - relation - term */
     @ParameterizedTest
     @MethodSource("cz.cvut.kbss.termit.persistence.dao.VocabularyDaoTest#skosConceptMatchRelationshipsSource")
     void getAnyExternalRelationsReturnsTermsWithIncomingRelations(URI termRelation) {
@@ -868,8 +851,8 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         final Document doc = Generator.generateDocumentWithId();
         vocabulary.setDocument(doc);
-        final List<Term> terms = List.of(Generator.generateTermWithId(vocabulary.getUri()),
-                                         Generator.generateTermWithId(vocabulary.getUri()));
+        final List<Term> terms = List.of(
+                Generator.generateTermWithId(vocabulary.getUri()), Generator.generateTermWithId(vocabulary.getUri()));
         final Vocabulary vocabulary2 = Generator.generateVocabularyWithId();
         final List<Term> terms2 = List.of(Generator.generateTermWithId(vocabulary2.getUri()));
         final URI annProperty = Generator.generateUri();
@@ -879,16 +862,21 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
             terms.forEach(t -> em.persist(t, descriptorFactory.termDescriptor(t)));
             em.persist(vocabulary2, descriptorFor(vocabulary2));
             terms2.forEach(t -> em.persist(t, descriptorFactory.termDescriptor(t)));
-            Environment.addRelation(terms.getFirst().getUri(), URI.create(SKOS.RELATED_MATCH),
-                                    terms2.getFirst().getUri(), em);
+            Environment.addRelation(
+                    terms.getFirst().getUri(),
+                    URI.create(SKOS.RELATED_MATCH),
+                    terms2.getFirst().getUri(),
+                    em);
             try {
                 final RepositoryConnection conn = em.unwrap(RepositoryConnection.class);
-                final String annotation = "<< " + Utils.uriToString(terms.getFirst().getUri()) + " <" +
-                        SKOS.RELATED_MATCH + "> " + Utils.uriToString(
-                        terms2.getFirst().getUri()) +
-                        " >> " + Utils.uriToString(annProperty) + " \"annotation\" .";
-                conn.add(new StringReader(annotation),
-                         RDFFormat.TURTLESTAR, Values.iri(vocabulary.getUri().toString()));
+                final String annotation =
+                        "<< " + Utils.uriToString(terms.getFirst().getUri()) + " <" + SKOS.RELATED_MATCH
+                                + "> " + Utils.uriToString(terms2.getFirst().getUri()) + " >> "
+                                + Utils.uriToString(annProperty) + " \"annotation\" .";
+                conn.add(
+                        new StringReader(annotation),
+                        RDFFormat.TURTLESTAR,
+                        Values.iri(vocabulary.getUri().toString()));
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -898,6 +886,7 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
 
         readOnlyTransactional(
                 () -> assertFalse(em.createNativeQuery("ASK WHERE { << ?x ?y ?z >> ?ap ?av . }", Boolean.class)
-                                    .setParameter("x", terms.getFirst()).getSingleResult()));
+                        .setParameter("x", terms.getFirst())
+                        .getSingleResult()));
     }
 }

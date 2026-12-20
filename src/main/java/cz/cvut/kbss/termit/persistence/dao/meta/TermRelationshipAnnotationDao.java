@@ -20,7 +20,6 @@ import cz.cvut.kbss.termit.persistence.dao.spec.CustomAttributeSpecifications;
 import cz.cvut.kbss.termit.util.Pair;
 import cz.cvut.kbss.termit.util.Utils;
 import cz.cvut.kbss.termit.util.Vocabulary;
-import jakarta.annotation.Nonnull;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Triple;
 import org.eclipse.rdf4j.model.Value;
@@ -33,6 +32,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Repository;
 
+import jakarta.annotation.Nonnull;
+
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
@@ -44,14 +45,12 @@ public class TermRelationshipAnnotationDao {
 
     private static final Logger LOG = LoggerFactory.getLogger(TermRelationshipAnnotationDao.class);
 
-    /**
-     * File with a query removing all annotations of a term's relationships
-     */
-    public static final String REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE = "remove/removeTermRelationshipAnnotations.ru";
+    /** File with a query removing all annotations of a term's relationships */
+    public static final String REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE =
+            "remove/removeTermRelationshipAnnotations.ru";
 
     private static final List<URI> SYMMETRIC_SKOS_PROPERTIES =
             List.of(URI.create(SKOS.RELATED_MATCH), URI.create(SKOS.EXACT_MATCH), URI.create(SKOS.RELATED));
-
 
     private final EntityManager em;
 
@@ -77,9 +76,9 @@ public class TermRelationshipAnnotationDao {
         Objects.requireNonNull(term);
         final URI context = vocabularyContextMapper.getVocabularyContext(term.getVocabulary());
         return Stream.concat(
-                             findAnnotationsForSubject(term, context).stream(),
-                             findAnnotationsForInverseSideOfSymmetricProperties(term).stream())
-                     .toList();
+                        findAnnotationsForSubject(term, context).stream(),
+                        findAnnotationsForInverseSideOfSymmetricProperties(term).stream())
+                .toList();
     }
 
     private List<TermRelationshipAnnotation> findAnnotationsForSubject(Term term, URI context) {
@@ -90,11 +89,11 @@ public class TermRelationshipAnnotationDao {
                                                                                GRAPH ?g {
                                                                                << ?subject ?predicate ?object >> ?attribute ?value . }
                                                                                }""", "TermRelationshipAnnotation")
-                                                    .setParameter("g", context)
-                                                    .setParameter("subject", term)
-                                                    .setParameter("attribute", annotationProperties)
-                                                    .getResultStream()
-                                                    .collect(new TermRelationshipAnnotationCollector());
+                .setParameter("g", context)
+                .setParameter("subject", term)
+                .setParameter("attribute", annotationProperties)
+                .getResultStream()
+                .collect(new TermRelationshipAnnotationCollector());
     }
 
     /**
@@ -109,9 +108,9 @@ public class TermRelationshipAnnotationDao {
         final List<CustomAttribute> symmetricProperties =
                 dataDao.findAllCustomAttributes(List.of(CustomAttributeSpecifications.isSymmetric()));
         final List<URI> allSymmetricProperties = Stream.concat(
-                                                               SYMMETRIC_SKOS_PROPERTIES.stream(),
-                                                               symmetricProperties.stream().map(RdfsResource::getUri))
-                                                       .toList();
+                        SYMMETRIC_SKOS_PROPERTIES.stream(),
+                        symmetricProperties.stream().map(RdfsResource::getUri))
+                .toList();
         // Must use FILTER for ?attribute and ?predicate because setting the value directly results in VALUES clause
         // (which is there because ?subject is projected out of the query)
         // causing incorrect query results, because mismatch in the number of items in VALUES meant UNDEF was used.
@@ -122,13 +121,12 @@ public class TermRelationshipAnnotationDao {
                                                                                FILTER (?predicate IN (?symmetricSkosProps))
                                                                                FILTER NOT EXISTS { ?object a ?termSnapshot . }
                                                                                }""", "TermRelationshipAnnotation")
-                                                    .setParameter("subject", term)
-                                                    .setParameter("symmetricSkosProps", allSymmetricProperties)
-                                                    .setParameter("atts", annotationProperties)
-                                                    .setParameter("termSnapshot",
-                                                                  URI.create(Vocabulary.s_c_version_of_term))
-                                                    .getResultStream()
-                                                    .collect(new TermRelationshipAnnotationCollector());
+                .setParameter("subject", term)
+                .setParameter("symmetricSkosProps", allSymmetricProperties)
+                .setParameter("atts", annotationProperties)
+                .setParameter("termSnapshot", URI.create(Vocabulary.s_c_version_of_term))
+                .getResultStream()
+                .collect(new TermRelationshipAnnotationCollector());
     }
 
     /**
@@ -162,20 +160,20 @@ public class TermRelationshipAnnotationDao {
      */
     private Pair<RdfRelationship, URI> resolveActualContextAndStatement(RdfRelationship statement) {
         final List<Object> resultList = em.createNativeQuery("SELECT ?ss ?p ?oo ?g WHERE {" + "{"
-                                                                     + "GRAPH ?g {"
-                                                                     + "?s ?p ?o ."
-                                                                     + "BIND(?s AS ?ss)"
-                                                                     + "BIND(?o AS ?oo)"
-                                                                     + "} } UNION {"
-                                                                     + "GRAPH ?g {"
-                                                                     + "?o ?p ?s ."
-                                                                     + "BIND(?o AS ?ss)"
-                                                                     + "BIND(?s AS ?oo)"
-                                                                     + "} } }")
-                                          .setParameter("s", statement.getSubject())
-                                          .setParameter("p", statement.getRelation())
-                                          .setParameter("o", statement.getObject())
-                                          .getResultList();
+                        + "GRAPH ?g {"
+                        + "?s ?p ?o ."
+                        + "BIND(?s AS ?ss)"
+                        + "BIND(?o AS ?oo)"
+                        + "} } UNION {"
+                        + "GRAPH ?g {"
+                        + "?o ?p ?s ."
+                        + "BIND(?o AS ?ss)"
+                        + "BIND(?s AS ?oo)"
+                        + "} } }")
+                .setParameter("s", statement.getSubject())
+                .setParameter("p", statement.getRelation())
+                .setParameter("o", statement.getObject())
+                .getResultList();
         if (resultList.isEmpty()) {
             LOG.error(
                     "Could not find statement {} or its inverse when resolving term relationship annotation context.",
@@ -206,8 +204,8 @@ public class TermRelationshipAnnotationDao {
         try (final RepositoryConnection conn = repo.getConnection()) {
             conn.begin();
             final Update u = conn.prepareUpdate("DELETE WHERE {" + "GRAPH ?g {"
-                                                        + "<< ?subject ?predicate ?object >> ?annotationProperty ?value ."
-                                                        + "} }");
+                    + "<< ?subject ?predicate ?object >> ?annotationProperty ?value ."
+                    + "} }");
             u.setBinding("g", Values.iri(annotatedStatement.getSecond().toString()));
             u.setBinding(
                     "subject",
@@ -227,10 +225,10 @@ public class TermRelationshipAnnotationDao {
     /**
      * Inserts new values of the specified term relationship annotation.
      *
-     * @param subject  Term relationship statement being annotated
+     * @param subject Term relationship statement being annotated
      * @param property Annotation property
-     * @param values   Values of the annotation
-     * @param context  Target repository context
+     * @param values Values of the annotation
+     * @param context Target repository context
      */
     private void insertAnnotations(RdfRelationship subject, URI property, Set<Object> values, URI context) {
         final org.eclipse.rdf4j.repository.Repository repo = em.unwrap(org.eclipse.rdf4j.repository.Repository.class);
@@ -251,8 +249,8 @@ public class TermRelationshipAnnotationDao {
                     });
                 } else {
                     final Value val = value instanceof URI
-                                      ? vf.createIRI(value.toString())
-                                      : Rdf4jUtils.createLiteral(value, null, vf);
+                            ? vf.createIRI(value.toString())
+                            : Rdf4jUtils.createLiteral(value, null, vf);
                     conn.add(subjTriple, annProperty, val, contextIri);
                 }
             }
@@ -271,29 +269,35 @@ public class TermRelationshipAnnotationDao {
     public List<AnnotatedTermRelationship> getRelationshipsAnnotatedByTerm(@Nonnull Term term) {
         Objects.requireNonNull(term);
         return em.createNativeQuery("SELECT ?subject ?predicate ?object ?annotationProperty WHERE {" + "GRAPH ?g {"
-                                            + "<< ?subject ?predicate ?object >> ?annotationProperty ?value ."
-                                            + "} }")
-                 .setParameter("value", term)
-                 .getResultStream()
-                 .map(obj -> {
-                     assert obj instanceof Object[];
-                     final Object[] row = (Object[]) obj;
-                     final URI subject = (URI) row[0];
-                     final URI predicate = (URI) row[1];
-                     final URI object = (URI) row[2];
-                     final URI annotationProperty = (URI) row[3];
-                     return new AnnotatedTermRelationship(
-                             em.find(TermInfo.class, subject), predicate,
-                             em.find(TermInfo.class, object), annotationProperty);
-                 })
-                 .toList();
+                        + "<< ?subject ?predicate ?object >> ?annotationProperty ?value ."
+                        + "} }")
+                .setParameter("value", term)
+                .getResultStream()
+                .map(obj -> {
+                    assert obj instanceof Object[];
+                    final Object[] row = (Object[]) obj;
+                    final URI subject = (URI) row[0];
+                    final URI predicate = (URI) row[1];
+                    final URI object = (URI) row[2];
+                    final URI annotationProperty = (URI) row[3];
+                    return new AnnotatedTermRelationship(
+                            em.find(TermInfo.class, subject), predicate,
+                            em.find(TermInfo.class, object), annotationProperty);
+                })
+                .toList();
     }
 
     @EventListener(BeforeTermRemovedEvent.class)
     public void onTermRemoved(BeforeTermRemovedEvent event) {
         em.createNativeQuery(Utils.loadQuery(REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE))
-          .setParameter("t", event.getRemovalParams().termToRemove())
-          .setParameter("vocabulary", event.getRemovalParams().termToRemove().getVocabulary())
-          .executeUpdate();
+                .setParameter("t", event.getRemovalParams().termToRemove())
+                .setParameter(
+                        "vocabulary", event.getRemovalParams().termToRemove().getVocabulary())
+                .executeUpdate();
+        if (event.getRemovalParams().removeRelationships()) {
+            em.createNativeQuery(Utils.loadQuery(REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE))
+                    .setParameter("av", event.getRemovalParams().termToRemove())
+                    .executeUpdate();
+        }
     }
 }
