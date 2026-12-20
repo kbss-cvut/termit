@@ -236,6 +236,7 @@ public class SKOSImporter implements VocabularyImporter {
     private void clearVocabulary(Vocabulary newVocabulary) {
         final Optional<Vocabulary> possibleVocabulary = vocabularyDao.find(newVocabulary.getUri());
         possibleVocabulary.ifPresent(toRemove -> {
+            LOG.trace("Clearing existing version of vocabulary {}.", toRemove);
             newVocabulary.setDocument(toRemove.getDocument());
             newVocabulary.setAcl(toRemove.getAcl());
             vocabularyDao.removeVocabularyKeepDocument(toRemove);
