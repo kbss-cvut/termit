@@ -492,12 +492,51 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
                 }
                 """;
         transactional(() -> loadData(data));
-        final String validationQuery = "ASK WHERE { << <http://onto.fel.cvut.cz/ontologies/application/termit/subject> <http://www.w3.org/2004/02/skos/core#broader> <http://onto.fel.cvut.cz/ontologies/application/termit/object> >> ?ap ?av . }";
+        final String validationQuery =
+                "ASK WHERE { << <http://onto.fel.cvut.cz/ontologies/application/termit/subject> <http://www.w3.org/2004/02/skos/core#broader> <http://onto.fel.cvut.cz/ontologies/application/termit/object> >> ?ap ?av . }";
         assertTrue(em.createNativeQuery(validationQuery, Boolean.class).getSingleResult());
 
         final Term removed = new Term(SUBJECT);
         removed.setVocabulary(URI.create("http://onto.fel.cvut.cz/ontologies/application/termit"));
-        final BeforeTermRemovedEvent evt = new BeforeTermRemovedEvent(this, new TermRemovalParams(removed, SubTermRemovalStrategy.CASCADE, true, true));
+        final BeforeTermRemovedEvent evt = new BeforeTermRemovedEvent(
+                this, new TermRemovalParams(removed, SubTermRemovalStrategy.CASCADE, true, true));
+        transactional(() -> sut.onTermRemoved(evt));
+        assertFalse(em.createNativeQuery(validationQuery, Boolean.class).getSingleResult());
+    }
+
+    @Test
+    void onTermRemovedRemovesAnnotationsWhereTermIsAnnotationValueWhenRemoveReferencesIsTrue() {
+        final String data = """
+                <http://onto.fel.cvut.cz/ontologies/application/termit> {
+                  <http://onto.fel.cvut.cz/ontologies/application/termit> a <http://www.w3.org/2004/02/skos/core#ConceptScheme> .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/subject> a <http://www.w3.org/2004/02/skos/core#Concept> ;
+                    <http://www.w3.org/2004/02/skos/core#prefLabel> "Subject"@en ;
+                    <http://www.w3.org/2004/02/skos/core#broader> <http://onto.fel.cvut.cz/ontologies/application/termit/object> .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/object> a <http://www.w3.org/2004/02/skos/core#Concept> ;
+                    <http://www.w3.org/2004/02/skos/core#prefLabel> "Object"@en .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/removed> a <http://www.w3.org/2004/02/skos/core#Concept> ;
+                    <http://www.w3.org/2004/02/skos/core#prefLabel> "Removed term"@en .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/subject> <http://www.w3.org/2004/02/skos/core#inScheme> <http://onto.fel.cvut.cz/ontologies/application/termit> .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/object> <http://www.w3.org/2004/02/skos/core#inScheme> <http://onto.fel.cvut.cz/ontologies/application/termit> .
+                  <http://onto.fel.cvut.cz/ontologies/application/termit/removed> <http://www.w3.org/2004/02/skos/core#inScheme> <http://onto.fel.cvut.cz/ontologies/application/termit> .
+
+                  << <http://onto.fel.cvut.cz/ontologies/application/termit/subject> <http://www.w3.org/2004/02/skos/core#broader> <http://onto.fel.cvut.cz/ontologies/application/termit/object> >> <http://onto.fel.cvut.cz/ontologies/application/termit/annotated-by> <http://onto.fel.cvut.cz/ontologies/application/termit/removed>  .
+                }
+                <http://onto.fel.cvut.cz/ontologies/application/termit/custom-attributes> {
+                    <http://onto.fel.cvut.cz/ontologies/application/termit/annotated-by> a <http://onto.fel.cvut.cz/ontologies/application/termit/custom-attribute> ;
+                        rdfs:label "Approved"@en ;
+                        rdfs:domain <http://www.w3.org/1999/02/22-rdf-syntax-ns#Statement> .
+                }
+                """;
+        transactional(() -> loadData(data));
+        final String validationQuery =
+                "ASK WHERE { << ?x ?y ?z >> ?ap <http://onto.fel.cvut.cz/ontologies/application/termit/removed> . }";
+        assertTrue(em.createNativeQuery(validationQuery, Boolean.class).getSingleResult());
+
+        final Term removed = new Term(URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/removed"));
+        removed.setVocabulary(URI.create("http://onto.fel.cvut.cz/ontologies/application/termit"));
+        final BeforeTermRemovedEvent evt = new BeforeTermRemovedEvent(
+                this, new TermRemovalParams(removed, SubTermRemovalStrategy.CASCADE, true, true));
         transactional(() -> sut.onTermRemoved(evt));
         assertFalse(em.createNativeQuery(validationQuery, Boolean.class).getSingleResult());
     }

@@ -286,10 +286,11 @@ public class VocabularyDao extends BaseAssetDao<Vocabulary>
                         .executeUpdate();
             } else {
                 // removes all term relationship annotations from named graph
-                em.createNativeQuery(Utils.loadQuery(TermRelationshipAnnotationDao.REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE))
-                  .setParameter("g", vocabularyContext)
-                  .setParameter("vocabulary", entity.getUri())
-                  .executeUpdate();
+                em.createNativeQuery(Utils.loadQuery(
+                                TermRelationshipAnnotationDao.REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE))
+                        .setParameter("g", vocabularyContext)
+                        .setParameter("vocabulary", entity.getUri())
+                        .executeUpdate();
                 // removes all terms and their relations from named graph
                 em.createNativeQuery(Utils.loadQuery(REMOVE_GLOSSARY_TERMS_QUERY_FILE))
                         .setParameter("g", vocabularyContext)
