@@ -45,6 +45,7 @@ import cz.cvut.kbss.termit.model.util.EntityToOwlClassMapper;
 import cz.cvut.kbss.termit.persistence.context.DescriptorFactory;
 import cz.cvut.kbss.termit.persistence.context.VocabularyContextMapper;
 import cz.cvut.kbss.termit.persistence.dao.changetracking.ChangeRecordDao;
+import cz.cvut.kbss.termit.persistence.dao.meta.TermRelationshipAnnotationDao;
 import cz.cvut.kbss.termit.persistence.snapshot.VocabularySnapshotLoader;
 import cz.cvut.kbss.termit.service.snapshot.SnapshotProvider;
 import cz.cvut.kbss.termit.util.Configuration;
@@ -84,7 +85,6 @@ public class VocabularyDao extends BaseAssetDao<Vocabulary>
                     + "    BIND (SUBSTR(STR(?timestamp), 1, 10) as ?date) "
                     + "} GROUP BY ?date HAVING (?cnt > 0) ORDER BY ?date";
 
-    private static final String REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE = "remove/removeTermRelationshipAnnotations.ru";
     private static final String REMOVE_GLOSSARY_TERMS_QUERY_FILE = "remove/removeGlossaryTerms.ru";
     private final ChangeRecordDao changeRecordDao;
 
@@ -286,7 +286,7 @@ public class VocabularyDao extends BaseAssetDao<Vocabulary>
                         .executeUpdate();
             } else {
                 // removes all term relationship annotations from named graph
-                em.createNativeQuery(Utils.loadQuery(REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE))
+                em.createNativeQuery(Utils.loadQuery(TermRelationshipAnnotationDao.REMOVE_TERM_RELATIONSHIP_ANNOTATIONS_FILE))
                   .setParameter("g", vocabularyContext)
                   .setParameter("vocabulary", entity.getUri())
                   .executeUpdate();
