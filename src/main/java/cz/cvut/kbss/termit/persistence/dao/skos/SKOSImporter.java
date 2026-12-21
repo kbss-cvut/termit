@@ -20,12 +20,13 @@ package cz.cvut.kbss.termit.persistence.dao.skos;
 import cz.cvut.kbss.jopa.model.EntityManager;
 import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.termit.event.TermReferencesUpdatedEvent;
+import cz.cvut.kbss.termit.exception.ShaclValidationException;
 import cz.cvut.kbss.termit.exception.UnsupportedOperationException;
-import cz.cvut.kbss.termit.exception.importing.MissingLanguageTagException;
 import cz.cvut.kbss.termit.exception.importing.UnsupportedImportMediaTypeException;
 import cz.cvut.kbss.termit.exception.importing.VocabularyExistsException;
 import cz.cvut.kbss.termit.exception.importing.VocabularyImportException;
 import cz.cvut.kbss.termit.model.Vocabulary;
+import cz.cvut.kbss.termit.model.validation.ValidationResult;
 import cz.cvut.kbss.termit.persistence.dao.SkosCollectionDao;
 import cz.cvut.kbss.termit.persistence.dao.VocabularyDao;
 import cz.cvut.kbss.termit.persistence.dao.util.DuplicateSymmetricRelationshipPruner;
@@ -40,18 +41,22 @@ import org.eclipse.rdf4j.model.Model;
 import org.eclipse.rdf4j.model.Resource;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.Value;
-import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.impl.LinkedHashModel;
-import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
+import org.eclipse.rdf4j.model.util.Models;
 import org.eclipse.rdf4j.model.util.Values;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.SHACL;
 import org.eclipse.rdf4j.model.vocabulary.SKOS;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
+import org.eclipse.rdf4j.repository.sail.SailRepository;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.RDFParser;
 import org.eclipse.rdf4j.rio.Rio;
 import org.eclipse.rdf4j.rio.helpers.StatementCollector;
+import org.eclipse.rdf4j.sail.memory.MemoryStore;
+import org.eclipse.rdf4j.sail.shacl.ShaclValidator;
+import org.eclipse.rdf4j.sail.shacl.results.ValidationReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,13 +93,6 @@ public class SKOSImporter implements VocabularyImporter {
 
     private static final Logger LOG = LoggerFactory.getLogger(SKOSImporter.class);
 
-    private static final Set<String> MULTILINGUAL_PROPERTIES_REQUIRING_LANGTAG = Set.of(
-            SKOS.PREF_LABEL.toString(),
-            SKOS.ALT_LABEL.toString(),
-            SKOS.HIDDEN_LABEL.toString(),
-            SKOS.SCOPE_NOTE.toString(),
-            SKOS.DEFINITION.toString());
-
     private static final Set<IRI> INFERABLE_MAPPING_PROPERTIES = Set.of(SKOS.EXACT_MATCH, SKOS.RELATED_MATCH);
 
     private final Configuration config;
@@ -106,8 +104,8 @@ public class SKOSImporter implements VocabularyImporter {
 
     private final Model model = new LinkedHashModel();
     private final Model mappingStatements = new LinkedHashModel();
+    private final ShaclValidator.ValidatorWithShapes shaclValidator;
 
-    private final ValueFactory vf = SimpleValueFactory.getInstance();
     private final SkosCollectionDao skosCollectionDao;
 
     private IRI vocabularyIri;
@@ -126,6 +124,14 @@ public class SKOSImporter implements VocabularyImporter {
         this.eventPublisher = eventPublisher;
         this.em = em;
         this.skosCollectionDao = skosCollectionDao;
+        this.shaclValidator = createValidator();
+    }
+
+    private ShaclValidator.ValidatorWithShapes createValidator() {
+        return ShaclValidator.builder()
+                .setRdfsSubClassReasoning(false)
+                .withShapes(SKOSImporter.class.getClassLoader().getResource("skos-import.shacl.ttl"), RDFFormat.TURTLE)
+                .build();
     }
 
     @Override
@@ -147,8 +153,7 @@ public class SKOSImporter implements VocabularyImporter {
         }
         LOG.debug("Vocabulary import started.");
         parseDataFromStreams(mediaType, inputStreams);
-        validateTermLabels();
-        validateRequiredLanguageTags();
+        validateImportData(model);
 
         this.vocabularyIri = resolveVocabularyIriFromImportedData();
         LOG.trace("Importing vocabulary {}.", this.vocabularyIri);
@@ -180,43 +185,49 @@ public class SKOSImporter implements VocabularyImporter {
         return vocabulary;
     }
 
-    private void validateTermLabels() {
-        LOG.debug("Checking terms have labels.");
-        model.stream()
-                .filter(s -> RDF.TYPE.equals(s.getPredicate()) && SKOS.CONCEPT.equals(s.getObject()))
-                .forEach(s -> {
-                    final Resource term = s.getSubject();
-                    final Set<Statement> labels = model.filter(term, SKOS.PREF_LABEL, null);
-                    if (labels.isEmpty()) {
-                        final VocabularyImportException ex = new VocabularyImportException(
-                                "Term " + term + " has no label.", "error.vocabulary.import.skos.missingLabel");
-                        ex.addParameter("term", term.stringValue());
-                        throw ex;
-                    }
-                });
+    private void validateImportData(Model importData) {
+        // This duplicates the data for the purpose of validation. Unify to a MemoryStore and rewrite the whole importer
+        // if necessary
+        final MemoryStore store = new MemoryStore();
+        final SailRepository repository = new SailRepository(store);
+        try {
+            try (RepositoryConnection connection = repository.getConnection()) {
+                connection.add(importData);
+            }
+            final ValidationReport report = shaclValidator.validate(store);
+            if (!report.conforms()) {
+                final Model results = report.asModel();
+                final List<ValidationResult> violations =
+                        results.filter(report.getId(), SHACL.RESULT, null).objects().stream()
+                                .map(result -> toValidationResult((Resource) result, results))
+                                .toList();
+                LOG.error("Validation of SKOS import data failed. Found {} violations.", violations.size());
+                throw new ShaclValidationException(violations);
+            }
+        } finally {
+            repository.shutDown();
+        }
     }
 
-    /**
-     * Checks that all values of multilingual properties of all terms have a language tag.
-     *
-     * @throws MissingLanguageTagException if a value of a multilingual property is missing a language tag
-     */
-    private void validateRequiredLanguageTags() {
-        LOG.debug("Checking that only language-tagged literals are provided.");
-        model.stream()
-                .filter(statement -> MULTILINGUAL_PROPERTIES_REQUIRING_LANGTAG.contains(
-                        statement.getPredicate().stringValue()))
-                .filter(statement -> statement.getObject().isLiteral())
-                .forEach(statement -> {
-                    if (((Literal) statement.getObject()).getLanguage().isEmpty()) {
-                        final MissingLanguageTagException ex = new MissingLanguageTagException(
-                                "Missing required language tag in " + statement,
-                                "error.vocabulary.import.skos.missingLanguageTag");
-                        ex.addParameter("term", statement.getSubject().stringValue());
-                        ex.addParameter("property", statement.getPredicate().stringValue());
-                        throw ex;
-                    }
-                });
+    private static ValidationResult toValidationResult(Resource result, Model report) {
+        final MultilingualString message = Utils.resolveTranslations(result, SHACL.RESULT_MESSAGE, report);
+        if (message.isEmpty()) {
+            Models.objectLiteral(report.filter(result, SHACL.RESULT_MESSAGE, null))
+                    .ifPresent(literal -> message.set(literal.getLabel()));
+        }
+        return new ValidationResult()
+                .setTermUri(reportIri(report, result, SHACL.FOCUS_NODE))
+                .setSeverity(reportIri(report, result, SHACL.RESULT_SEVERITY))
+                .setIssueCauseUri(reportIri(report, result, SHACL.SOURCE_SHAPE))
+                .setResultPath(reportIri(report, result, SHACL.RESULT_PATH))
+                .setSourceConstraintComponent(reportIri(report, result, SHACL.SOURCE_CONSTRAINT_COMPONENT))
+                .setMessage(message);
+    }
+
+    private static URI reportIri(Model report, Resource result, IRI property) {
+        return Models.objectIRI(report.filter(result, property, null))
+                .map(iri -> URI.create(iri.stringValue()))
+                .orElse(null);
     }
 
     private void validateVocabularyIriCompatibility(URI providedVocabularyUri) {
@@ -292,11 +303,12 @@ public class SKOSImporter implements VocabularyImporter {
     }
 
     private String resolveVocabularyNamespaceFromData() {
-        final Optional<String> ns = model
-                .filter(null, vf.createIRI(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri), null)
-                .stream()
-                .map(s -> s.getObject().stringValue())
-                .findFirst();
+        final Optional<String> ns =
+                model
+                        .filter(null, Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri), null)
+                        .stream()
+                        .map(s -> s.getObject().stringValue())
+                        .findFirst();
         ns.ifPresent(s -> LOG.trace("Found explicit preferred namespace URI: {}", s));
         return IdentifierResolver.ensureNamespaceSeparatorTermination(ns.orElseGet(() -> {
             final String result =
@@ -469,7 +481,7 @@ public class SKOSImporter implements VocabularyImporter {
 
     private void setVocabularyDescription(Vocabulary vocabulary) {
         final boolean found = handleStringStringProperty(
-                vf.createIRI(vocabulary.getUri().toString()),
+                Values.iri(vocabulary.getUri().toString()),
                 DCTERMS.DESCRIPTION,
                 vocabulary::setDescription,
                 vocabulary.getPrimaryLanguage());
@@ -483,9 +495,9 @@ public class SKOSImporter implements VocabularyImporter {
         namespaceResolver.setVocabularyPreferredNamespace(vocabulary, resolveVocabularyNamespaceFromData());
         // Remove namespace URI declaration from model, it will be added with Vocabulary
         model.removeAll(
-                model.filter(null, vf.createIRI(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri), null));
-        final Model prefixModel = model.filter(
-                null, vf.createIRI(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespacePrefix), null);
+                model.filter(null, Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri), null));
+        final Model prefixModel =
+                model.filter(null, Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespacePrefix), null);
         if (!prefixModel.isEmpty()) {
             final String prefix = prefixModel.iterator().next().getObject().stringValue();
             LOG.trace("Found preferred namespace prefix: {}", prefix);

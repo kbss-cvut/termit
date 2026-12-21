@@ -21,10 +21,9 @@ import cz.cvut.kbss.jopa.model.EntityManager;
 import cz.cvut.kbss.termit.dto.TermInfo;
 import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
-import cz.cvut.kbss.termit.exception.importing.MissingLanguageTagException;
+import cz.cvut.kbss.termit.exception.ShaclValidationException;
 import cz.cvut.kbss.termit.exception.importing.UnsupportedImportMediaTypeException;
 import cz.cvut.kbss.termit.exception.importing.VocabularyExistsException;
-import cz.cvut.kbss.termit.exception.importing.VocabularyImportException;
 import cz.cvut.kbss.termit.model.User;
 import cz.cvut.kbss.termit.model.acl.AccessControlList;
 import cz.cvut.kbss.termit.model.collection.OrderedTermCollection;
@@ -271,14 +270,17 @@ class SKOSImporterTest extends BaseDaoTestRunner {
                                 "Blocked TermIt user"@en , "Zablokovaný uživatel TermItu"@cs .""";
         transactional(() -> {
             final SKOSImporter sut = context.getBean(SKOSImporter.class);
-            final VocabularyImportException ex = assertThrows(
-                    VocabularyImportException.class,
+            final ShaclValidationException ex = assertThrows(
+                    ShaclValidationException.class,
                     () -> sut.importVocabulary(
                             new VocabularyImporter.ImportConfiguration(false, VOCABULARY_IRI, persister),
                             new VocabularyImporter.ImportInput(
                                     Constants.MediaType.TURTLE,
                                     new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)))));
-            assertThat(ex.getMessage(), containsString("No unique skos:ConceptScheme found in the provided data."));
+            assertEquals(1, ex.getViolations().size());
+            assertEquals(
+                    URI.create(SKOS.CONCEPT_SCHEME.stringValue()),
+                    ex.getViolations().getFirst().getTermUri());
         });
     }
 
@@ -378,8 +380,8 @@ class SKOSImporterTest extends BaseDaoTestRunner {
     void importFailsIfAnEmptyLanguageTagIsProvidedForMultilingualProperties() {
         transactional(() -> {
             final SKOSImporter sut = context.getBean(SKOSImporter.class);
-            final MissingLanguageTagException ex = assertThrows(
-                    MissingLanguageTagException.class,
+            final ShaclValidationException ex = assertThrows(
+                    ShaclValidationException.class,
                     () -> sut.importVocabulary(
                             new VocabularyImporter.ImportConfiguration(false, VOCABULARY_IRI, persister),
                             new VocabularyImporter.ImportInput(
@@ -387,12 +389,10 @@ class SKOSImporterTest extends BaseDaoTestRunner {
                                     Environment.loadFile("data/test-glossary.ttl"),
                                     Environment.loadFile(
                                             "data/test-glossary-with-definition-with-empty-language-tag.ttl"))));
+            assertEquals(1, ex.getViolations().size());
             assertEquals(
-                    "http://onto.fel.cvut.cz/ontologies/application/termit/blocked-user",
-                    ex.getParameters().get("term"));
-            assertEquals(
-                    "http://www.w3.org/2004/02/skos/core#definition",
-                    ex.getParameters().get("property"));
+                    URI.create("http://www.w3.org/ns/shacl#DatatypeConstraintComponent"),
+                    ex.getViolations().getFirst().getSourceConstraintComponent());
         });
     }
 
@@ -627,17 +627,23 @@ class SKOSImporterTest extends BaseDaoTestRunner {
     void importFailsIfTermDoesNotHaveAnyLabel() {
         transactional(() -> {
             final SKOSImporter sut = context.getBean(SKOSImporter.class);
-            final VocabularyImportException ex = assertThrows(
-                    VocabularyImportException.class,
+            final ShaclValidationException ex = assertThrows(
+                    ShaclValidationException.class,
                     () -> sut.importVocabulary(
                             new VocabularyImporter.ImportConfiguration(false, VOCABULARY_IRI, persister),
                             new VocabularyImporter.ImportInput(
                                     Constants.MediaType.TURTLE,
                                     Environment.loadFile("data/test-glossary-term-without-label.ttl"))));
-            assertEquals("error.vocabulary.import.skos.missingLabel", ex.getMessageId());
+            assertEquals(1, ex.getViolations().size());
+            final var violation = ex.getViolations().getFirst();
             assertEquals(
-                    "http://onto.fel.cvut.cz/ontologies/application/termit/blocked-user",
-                    ex.getParameters().get("term"));
+                    URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/blocked-user"),
+                    violation.getTermUri());
+            assertEquals(URI.create(SKOS.PREF_LABEL.stringValue()), violation.getResultPath());
+            assertEquals(
+                    URI.create("http://www.w3.org/ns/shacl#MinCountConstraintComponent"),
+                    violation.getSourceConstraintComponent());
+            assertEquals(Set.of("cs", "de", "en"), violation.getMessage().getLanguages());
         });
     }
 
@@ -671,9 +677,7 @@ class SKOSImporterTest extends BaseDaoTestRunner {
     void importRemovesExistingUnorderedCollectionsBeforeReplacingExistingVocabulary() {
         final cz.cvut.kbss.termit.model.Vocabulary v = findVocabulary();
         final TermCollection unordered = Generator.generateTermCollection(v);
-        transactional(() -> {
-            em.persist(unordered, descriptorFactory.vocabularyDescriptor(v));
-        });
+        transactional(() -> em.persist(unordered, descriptorFactory.vocabularyDescriptor(v)));
 
         transactional(() -> {
             final SKOSImporter sut = context.getBean(SKOSImporter.class);

@@ -26,6 +26,7 @@ import cz.cvut.kbss.termit.dto.mapper.DtoMapper;
 import cz.cvut.kbss.termit.dto.rdf.RdfRelationship;
 import cz.cvut.kbss.termit.exception.AssetRemovalException;
 import cz.cvut.kbss.termit.exception.NotFoundException;
+import cz.cvut.kbss.termit.exception.ShaclValidationException;
 import cz.cvut.kbss.termit.exception.importing.VocabularyImportException;
 import cz.cvut.kbss.termit.model.Vocabulary;
 import cz.cvut.kbss.termit.model.changetracking.AbstractChangeRecord;
@@ -267,7 +268,7 @@ public class VocabularyRepositoryService extends BaseAssetRepositoryService<Voca
      * @param configuration the import configuration
      * @param input the import config
      * @see #importers#importVocabulary(VocabularyImporter.ImportConfiguration, VocabularyImporter.ImportInput)
-     * @return The imported vocabualry
+     * @return The imported vocabulary
      */
     private Vocabulary importVocabulary(
             VocabularyImporter.ImportConfiguration configuration, VocabularyImporter.ImportInput input) {
@@ -276,7 +277,7 @@ public class VocabularyRepositoryService extends BaseAssetRepositoryService<Voca
             vocabularyDao.evictCache(imported);
             // refresh the imported vocabulary from database after evicted cache
             return findRequired(imported.getUri());
-        } catch (VocabularyImportException e) {
+        } catch (VocabularyImportException | ShaclValidationException e) {
             throw e;
         } catch (Exception e) {
             throw new VocabularyImportException("Unable to import vocabulary. Cause: " + e.getMessage(), e);
