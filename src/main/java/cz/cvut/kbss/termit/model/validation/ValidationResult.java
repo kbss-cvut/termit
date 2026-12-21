@@ -30,9 +30,7 @@ import java.io.Serializable;
 import java.net.URI;
 import java.util.Objects;
 
-/**
- * Validation rule violation.
- */
+/** Validation rule violation. */
 @NonEntity
 @Namespace(prefix = "sh", namespace = "http://www.w3.org/ns/shacl#")
 @OWLClass(iri = "sh:ValidationResult")
@@ -41,36 +39,28 @@ public class ValidationResult implements Serializable {
     @Id(generated = true)
     private URI id;
 
-    /**
-     * Identifier of the affected term.
-     */
+    /** Identifier of the affected term. */
     @OWLObjectProperty(iri = "sh:focusNode")
     private URI termUri;
 
-    /**
-     * Severity of the problem.
-     */
+    /** Severity of the problem. */
     @OWLObjectProperty(iri = "sh:resultSeverity")
     private URI severity;
 
-    /**
-     * Map from language tag to the validation message in the given language.
-     */
+    /** Map from language tag to the validation message in the given language. */
     @OWLDataProperty(iri = "sh:resultMessage")
     private MultilingualString message;
 
-    /**
-     * Identifier of the cause of the issue.
-     */
+    /** Identifier of the cause of the issue. */
     @OWLObjectProperty(iri = "sh:sourceShape")
     private URI issueCauseUri;
 
-    /**
-     * Identifier of the cause of the issue.
-     */
+    /** Identifier of the cause of the issue. */
     @OWLObjectProperty(iri = "sh:resultPath")
     private URI resultPath;
 
+    @OWLObjectProperty(iri = "sh:sourceConstraintComponent")
+    private URI sourceConstraintComponent;
 
     public URI getId() {
         return id;
@@ -122,6 +112,15 @@ public class ValidationResult implements Serializable {
 
     public ValidationResult setResultPath(URI resultPath) {
         this.resultPath = resultPath;
+        return this;
+    }
+
+    public URI getSourceConstraintComponent() {
+        return sourceConstraintComponent;
+    }
+
+    public ValidationResult setSourceConstraintComponent(URI sourceConstraintComponent) {
+        this.sourceConstraintComponent = sourceConstraintComponent;
         return this;
     }
 

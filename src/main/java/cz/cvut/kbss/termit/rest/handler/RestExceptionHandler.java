@@ -31,6 +31,7 @@ import cz.cvut.kbss.termit.exception.InvalidTermStateException;
 import cz.cvut.kbss.termit.exception.NotFoundException;
 import cz.cvut.kbss.termit.exception.PersistenceException;
 import cz.cvut.kbss.termit.exception.ResourceExistsException;
+import cz.cvut.kbss.termit.exception.ShaclValidationException;
 import cz.cvut.kbss.termit.exception.SnapshotNotEditableException;
 import cz.cvut.kbss.termit.exception.SuppressibleLogging;
 import cz.cvut.kbss.termit.exception.TermItException;
@@ -43,6 +44,7 @@ import cz.cvut.kbss.termit.exception.WebServiceIntegrationException;
 import cz.cvut.kbss.termit.exception.importing.CustomAttributeConflictException;
 import cz.cvut.kbss.termit.exception.importing.UnsupportedImportMediaTypeException;
 import cz.cvut.kbss.termit.exception.importing.VocabularyImportException;
+import cz.cvut.kbss.termit.model.validation.ValidationResult;
 import cz.cvut.kbss.termit.util.ExceptionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +61,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.URISyntaxException;
+import java.util.List;
 import java.util.Optional;
 
 import static cz.cvut.kbss.termit.util.ExceptionUtils.findCause;
@@ -227,7 +230,7 @@ public class RestExceptionHandler {
     @ExceptionHandler
     public ResponseEntity<ErrorInfo> invalidParameter(HttpServletRequest request, InvalidParameterException e) {
         logException(e, request);
-        return new ResponseEntity<>(errorInfo(request, e), HttpStatus.UNPROCESSABLE_ENTITY);
+        return new ResponseEntity<>(errorInfo(request, e), HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @ExceptionHandler
@@ -323,5 +326,10 @@ public class RestExceptionHandler {
     public ResponseEntity<ErrorInfo> customAttributeConflictException(
             HttpServletRequest request, CustomAttributeConflictException e) {
         return new ResponseEntity<>(errorInfo(request, e), HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler
+    public ResponseEntity<List<ValidationResult>> shaclValidationException(ShaclValidationException e) {
+        return new ResponseEntity<>(e.getViolations(), HttpStatus.CONFLICT);
     }
 }

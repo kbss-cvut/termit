@@ -1,0 +1,224 @@
+@prefix dc: <http://purl.org/dc/elements/1.1/>.
+@prefix shapes: <urn:termit:shapes:skos-import:>.
+@prefix sh: <http://www.w3.org/ns/shacl#>.
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>.
+@prefix skos: <http://www.w3.org/2004/02/skos/core#>.
+@prefix dcterms: <http://purl.org/dc/terms/>.
+@prefix vann: <http://purl.org/vocab/vann/>.
+@prefix dd: <http://onto.fel.cvut.cz/ontologies/data-description/>.
+@prefix termit: <http://onto.fel.cvut.cz/ontologies/application/termit/>.
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#>.
+
+# Target the class IRI directly so that a missing scheme also produces a violation.
+shapes:ImportShape a sh:NodeShape;
+  sh:targetNode skos:ConceptScheme;
+  sh:property [
+    sh:path [ sh:inversePath rdf:type ];
+    sh:minCount 1;
+    sh:maxCount 1;
+    sh:nodeKind sh:IRI;
+    sh:message "The import must declare exactly one SKOS ConceptScheme."@en,
+      "Import musí obsahovat právě jeden SKOS ConceptScheme."@cs,
+      "Der Import muss genau eine SKOS ConceptScheme deklarieren."@de;
+  ].
+
+shapes:VocabularyShape a sh:NodeShape;
+  sh:targetClass skos:ConceptScheme;
+  # The importer supplies a default language for untagged titles and descriptions.
+  sh:property shapes:VocabularyTitleRequired,
+    shapes:VocabularyTitleLiteral,
+    shapes:VocabularyTitleUniqueLanguage;
+  sh:property [
+    sh:path dcterms:description;
+    sh:nodeKind sh:Literal;
+    sh:uniqueLang true;
+    sh:message "Vocabulary description must be a literal; at most one value per language is allowed."@en,
+      "Popis slovníku musí být textový řetězec; je povolena nejvýše jedna hodnota pro každý jazyk."@cs,
+      "Die Beschreibung des Vokabulars muss ein Literal sein; pro Sprache ist höchstens ein Wert zulässig."@de;
+  ];
+  sh:property [
+    sh:path dcterms:language;
+    sh:datatype xsd:string;
+    sh:maxCount 1;
+    sh:message "Primary language must be a string; at most one value is allowed."@en,
+      "Primární jazyk musí být textový řetězec; je povolena nejvýše jedna hodnota."@cs,
+      "Die Hauptsprache muss eine Zeichenfolge sein; höchstens ein Wert ist zulässig."@de;
+  ];
+  sh:property [
+    sh:path vann:preferredNamespaceUri;
+    sh:or ( [ sh:nodeKind sh:IRI ] [ sh:datatype xsd:string ] );
+    sh:maxCount 1;
+    sh:message "Provide at most one preferred namespace URI as an IRI or a string."@en,
+      "Uveďte nejvýše jedno preferované URI jmenného prostoru jako IRI nebo textový řetězec."@cs,
+      "Geben Sie höchstens eine bevorzugte Namensraum-URI als IRI oder Zeichenfolge an."@de;
+  ];
+  sh:property [
+    sh:path vann:preferredNamespacePrefix;
+    sh:datatype xsd:string;
+    sh:maxCount 1;
+    sh:message "Preferred namespace prefix must be a string; at most one value is allowed."@en,
+      "Preferovaný prefix jmenného prostoru musí být textový řetězec; je povolena nejvýše jedna hodnota."@cs,
+      "Das bevorzugte Namensraumpräfix muss eine Zeichenfolge sein; höchstens ein Wert ist zulässig."@de;
+  ];
+  sh:property [
+    sh:path skos:hasTopConcept;
+    sh:nodeKind sh:IRI;
+    sh:message "SKOS hasTopConcept value must be an IRI."@en,
+      "Hodnota SKOS hasTopConcept musí být IRI."@cs,
+      "Der Wert von SKOS hasTopConcept muss eine IRI sein."@de;
+  ];
+  sh:property [
+    sh:path dd:imports-vocabulary;
+    sh:nodeKind sh:IRI;
+    sh:message "Imported vocabulary must be an IRI."@en,
+      "Hodnota vztahu 'importuje slovník' vyžaduje IRI."@cs,
+      "Das importierte Vokabular muss als IRI angegeben werden."@de;
+  ];
+  sh:property [
+    sh:path termit:has-related-vocabulary;
+    sh:nodeKind sh:IRI;
+    sh:message "Related vocabulary must be an IRI."@en,
+      "Hodnota vztahu 'související slovník' vyžaduje IRI."@cs,
+      "Das verwandte Vokabular muss als IRI angegeben werden."@de;
+  ].
+
+shapes:TermShape a sh:NodeShape;
+  sh:targetClass skos:Concept;
+  sh:nodeKind sh:IRI;
+  sh:message "The term must be identified by an IRI."@en,
+    "Pojem musí být identifikován pomocí IRI."@cs,
+    "Der Begriff muss durch eine IRI identifiziert sein."@de;
+  sh:property shapes:PreferredLabelRequired,
+    shapes:PreferredLabelUniqueLanguage;
+  sh:property [
+    sh:path skos:scopeNote;
+    sh:uniqueLang true;
+    sh:message "Scope note can have at most one value per language."@en,
+      "Doplňující poznámka smí mít nejvýše jednu hodnotu pro každý jazyk."@cs,
+      "Ein Anwendungshinweis darf pro Sprache höchstens einen Wert haben."@de;
+  ];
+  sh:property [
+    sh:path skos:definition;
+    sh:uniqueLang true;
+    sh:message "Definition can have at most one value per language."@en,
+      "Definice smí mít nejvýše jednu hodnotu pro každý jazyk."@cs,
+      "Eine Definition darf pro Sprache höchstens einen Wert haben."@de;
+  ];
+  sh:property [
+    sh:path skos:notation;
+    sh:nodeKind sh:Literal;
+    sh:message "Notation must be a literal."@en,
+      "Hodnota Notace musí být literál."@cs,
+      "Die Notation muss ein Literal sein."@de;
+  ];
+  sh:property [
+    sh:path skos:example;
+    sh:nodeKind sh:Literal;
+    sh:message "Example must be a literal."@en,
+      "Hodnota Příkladu musí být literál."@cs,
+      "Das Beispiel muss ein Literal sein."@de;
+  ];
+  sh:property [
+    sh:path dcterms:source;
+    sh:nodeKind sh:Literal;
+    sh:message "Source must be a literal."@en,
+      "Zdroj musí být literál."@cs,
+      "Die Quelle muss ein Literal sein."@de;
+  ];
+  # Scheme membership and top concepts are optional in the incoming graph.
+  sh:property [
+    sh:path skos:inScheme;
+    sh:nodeKind sh:IRI;
+    sh:maxCount 1;
+    sh:message "SKOS inScheme must be an IRI; at most one value is allowed."@en,
+      "Hodnota SKOS inScheme musí být IRI; je povolena nejvýše jedna hodnota."@cs,
+      "Der Wert von SKOS inScheme muss eine IRI sein; höchstens ein Wert ist zulässig."@de;
+  ];
+  sh:property [
+    sh:path skos:topConceptOf;
+    sh:nodeKind sh:IRI;
+    sh:message "SKOS topConceptOf must be an IRI."@en,
+      "Hodnota SKOS topConceptOf musí být IRI."@cs,
+      "Der Wert von SKOS topConceptOf muss eine IRI sein."@de;
+  ];
+  sh:property [
+    sh:path dd:has-state-of-term;
+    sh:nodeKind sh:IRI;
+    sh:maxCount 1;
+    sh:message "Term state must be an IRI; at most one value is allowed."@en,
+      "Stav pojmu musí být IRI; je povolena nejvýše jedna hodnota."@cs,
+      "Der Begriffsstatus muss eine IRI sein; höchstens ein Wert ist zulässig."@de;
+  ];
+  # Referenced terms may live outside the import, so only check their node kind.
+  sh:property [
+    sh:path [
+      sh:alternativePath (
+        skos:broader
+        skos:narrower
+        skos:related
+        skos:exactMatch
+        skos:relatedMatch
+        skos:broadMatch
+      )
+    ];
+    sh:nodeKind sh:IRI;
+    sh:message "A term relationship must point to an IRI."@en,
+      "Vztah mezi termíny musí odkazovat na IRI pojmu."@cs,
+      "Eine Begriffsbeziehung muss auf eine IRI verweisen."@de;
+  ].
+
+# Each preferred-label result identifies its constraint via sh:sourceConstraintComponent.
+# SHACL Core attaches messages to shapes, so each constraint has its own property shape.
+shapes:VocabularyTitleRequired a sh:PropertyShape;
+  sh:path dcterms:title;
+  sh:minCount 1;
+  sh:message "The vocabulary must have a title."@en,
+    "Slovník musí mít název."@cs,
+    "Der Vokabular muss einen Titel haben."@de.
+
+shapes:VocabularyTitleLiteral a sh:PropertyShape;
+  sh:path dcterms:title;
+  sh:nodeKind sh:Literal;
+  sh:message "The vocabulary title must be a literal."@en,
+    "Název slovníku musí být literál."@cs,
+    "Der Titel des Vokabulars muss ein Literal sein."@de.
+
+shapes:VocabularyTitleUniqueLanguage a sh:PropertyShape;
+  sh:path dcterms:title;
+  sh:uniqueLang true;
+  sh:message "A vocabulary can have at most one title per language."@en,
+    "Slovník může mít nejvýše jeden název v každém jazyce."@cs,
+    "Ein Vokabular darf pro Sprache höchstens einen Title haben."@de.
+
+shapes:PreferredLabelRequired a sh:PropertyShape;
+  sh:path skos:prefLabel;
+  sh:minCount 1;
+  sh:message "The term must have a preferred label."@en,
+    "Pojem musí mít preferovaný název."@cs,
+    "Der Begriff muss eine Vorzugsbenennung haben."@de.
+
+shapes:PreferredLabelLanguageTag a sh:PropertyShape;
+  sh:targetSubjectsOf skos:prefLabel;
+  sh:path skos:prefLabel;
+  sh:datatype rdf:langString;
+  sh:message "A preferred label must be a language-tagged literal."@en,
+    "Preferovaný název musí být literál s označením jazyka."@cs,
+    "Eine Vorzugsbenennung muss ein Literal mit Sprachkennzeichnung sein."@de.
+
+shapes:PreferredLabelUniqueLanguage a sh:PropertyShape;
+  sh:path skos:prefLabel;
+  sh:uniqueLang true;
+  sh:message "A term can have at most one preferred label per language."@en,
+    "Pojem může mít nejvýše jeden preferovaný název v každém jazyce."@cs,
+    "Ein Begriff darf pro Sprache höchstens eine Vorzugsbenennung haben."@de.
+
+# The importer checks language tags wherever these properties occur.
+shapes:LanguageTaggedValuesShape a sh:NodeShape;
+  sh:targetObjectsOf skos:altLabel,
+    skos:hiddenLabel,
+    skos:scopeNote,
+    skos:definition;
+  sh:datatype rdf:langString;
+  sh:message "Alternative and hidden labels, scope notes, and definitions must be language-tagged literals."@en,
+    "Synonyma a vyhledávací texty, komentáře a definice musí být literály s označením jazyka."@cs,
+    "Alternative und verborgene Benennungen, Anwendungshinweise und Definitionen müssen Literale mit Sprachkennzeichnung sein."@de.
