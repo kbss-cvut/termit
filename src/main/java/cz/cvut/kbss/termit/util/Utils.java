@@ -25,6 +25,7 @@ import cz.cvut.kbss.termit.exception.ResourceNotFoundException;
 import cz.cvut.kbss.termit.exception.TermItException;
 import cz.cvut.kbss.termit.service.IdentifierResolver;
 import org.apache.tika.Tika;
+import org.apache.tika.metadata.HttpHeaders;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
 import org.eclipse.rdf4j.model.IRI;
@@ -451,7 +452,7 @@ public class Utils {
         Objects.requireNonNull(file);
         Metadata metadata = new Metadata();
         metadata.add(TikaCoreProperties.RESOURCE_NAME_KEY, file.getOriginalFilename());
-        metadata.add(Metadata.CONTENT_TYPE, file.getContentType());
+        metadata.add(HttpHeaders.CONTENT_TYPE, file.getContentType());
         return new Tika().detect(file.getInputStream(), metadata);
     }
 }
