@@ -52,15 +52,16 @@ import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.XSD;
 import org.eclipse.rdf4j.repository.Repository;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -100,7 +101,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TermDaoTest extends BaseTermDaoTestRunner {
 
     @Autowired
@@ -113,6 +113,12 @@ class TermDaoTest extends BaseTermDaoTestRunner {
     void setUp() {
         super.setUp();
         sut.setApplicationEventPublisher(eventPublisher);
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
+        Mockito.reset(eventPublisher);
     }
 
     private static List<TermDto> toDtos(List<Term> terms) {
@@ -132,7 +138,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
 
     private List<Term> generateTerms(int count) {
         return IntStream.range(0, count)
-                .mapToObj(i -> Generator.generateTermWithId())
+                .mapToObj(_ -> Generator.generateTermWithId())
                 .sorted(Comparator.comparing((Term t) -> t.getLabel().get(Environment.LANGUAGE)))
                 .collect(Collectors.toList());
     }
@@ -229,10 +235,10 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> terms = generateTerms(4);
         addTermsAndSave(terms, vocabulary);
 
-        final List<TermDto> result =
-                sut.findAll(terms.get(0).getLabel().get(Environment.LANGUAGE), vocabulary, Constants.DEFAULT_PAGE_SPEC);
+        final List<TermDto> result = sut.findAll(
+                terms.getFirst().getLabel().get(Environment.LANGUAGE), vocabulary, Constants.DEFAULT_PAGE_SPEC);
         assertEquals(1, result.size());
-        assertTrue(toDtos(terms).contains(result.get(0)));
+        assertTrue(toDtos(terms).contains(result.getFirst()));
     }
 
     @Test
@@ -241,9 +247,9 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         addTermsAndSave(terms, vocabulary);
 
         final List<TermDto> result =
-                sut.findAll(terms.get(0).getLabel().get(Environment.LANGUAGE), Constants.DEFAULT_PAGE_SPEC);
+                sut.findAll(terms.getFirst().getLabel().get(Environment.LANGUAGE), Constants.DEFAULT_PAGE_SPEC);
         assertEquals(1, result.size());
-        assertTrue(toDtos(terms).contains(result.get(0)));
+        assertTrue(toDtos(terms).contains(result.getFirst()));
     }
 
     @Test
@@ -264,7 +270,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
 
         final List<TermDto> result = sut.findAll("plan", vocabulary, Constants.DEFAULT_PAGE_SPEC);
         assertEquals(1, result.size());
-        assertEquals(new TermDto(matchingDesc), result.get(0));
+        assertEquals(new TermDto(matchingDesc), result.getFirst());
     }
 
     @Test
@@ -272,7 +278,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> terms = generateTerms(2);
         addTermsAndSave(new HashSet<>(terms), vocabulary);
 
-        final String label = terms.get(0).getLabel().get(Environment.LANGUAGE);
+        final String label = terms.getFirst().getLabel().get(Environment.LANGUAGE);
         assertTrue(sut.existsInVocabulary(label, vocabulary, Environment.LANGUAGE));
     }
 
@@ -289,7 +295,8 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> terms = generateTerms(2);
         addTermsAndSave(terms, vocabulary);
 
-        final String label = terms.get(0).getLabel().get(Environment.LANGUAGE).toLowerCase();
+        final String label =
+                terms.getFirst().getLabel().get(Environment.LANGUAGE).toLowerCase();
         assertTrue(sut.existsInVocabulary(label, vocabulary, Environment.LANGUAGE));
     }
 
@@ -299,7 +306,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> terms = Collections.singletonList(term);
         addTermsAndSave(new HashSet<>(terms), vocabulary);
 
-        final String label = terms.get(0).getLabel().get("en");
+        final String label = terms.getFirst().getLabel().get("en");
         assertTrue(sut.existsInVocabulary(label, vocabulary, "en"));
         assertFalse(sut.existsInVocabulary(label, vocabulary, "cs"));
     }
@@ -330,9 +337,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         addTermsAndSave(localTerms, vocabulary);
 
         final Vocabulary anotherVocab = Generator.generateVocabularyWithId();
-        transactional(() -> {
-            em.persist(anotherVocab, descriptorFactory.vocabularyDescriptor(anotherVocab));
-        });
+        transactional(() -> em.persist(anotherVocab, descriptorFactory.vocabularyDescriptor(anotherVocab)));
         final List<Term> anotherVocabTerms = generateTerms(3);
         addTermsAndSave(anotherVocabTerms, anotherVocab);
 
@@ -433,9 +438,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> localTerms = generateTerms(5);
         addTermsAndSave(localTerms, vocabulary);
         final Vocabulary anotherVocab = Generator.generateVocabularyWithId();
-        transactional(() -> {
-            em.persist(anotherVocab, descriptorFactory.vocabularyDescriptor(anotherVocab));
-        });
+        transactional(() -> em.persist(anotherVocab, descriptorFactory.vocabularyDescriptor(anotherVocab)));
         final List<Term> anotherVocabTerms = generateTerms(3);
         addTermsAndSave(anotherVocabTerms, anotherVocab);
 
@@ -456,7 +459,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         addTermsAndSave(terms, vocabulary);
 
         final String searchString =
-                getPrimaryLabel(terms.get(0)).substring(0, 3).toLowerCase();
+                getPrimaryLabel(terms.getFirst()).substring(0, 3).toLowerCase();
         final List<FlatTermDto> result = sut.findAllFlat(searchString, vocabulary, PageRequest.of(0, 20));
 
         final List<Term> expectedTerms = terms.stream()
@@ -475,9 +478,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         addTermsAndSave(localTerms, vocabulary);
 
         final Vocabulary anotherVocab = Generator.generateVocabularyWithId();
-        transactional(() -> {
-            em.persist(anotherVocab, descriptorFactory.vocabularyDescriptor(anotherVocab));
-        });
+        transactional(() -> em.persist(anotherVocab, descriptorFactory.vocabularyDescriptor(anotherVocab)));
         final List<Term> anotherVocabTerms = generateTerms(3);
         IntStream.range(0, anotherVocabTerms.size())
                 .forEach(i -> setPrimaryLabel(anotherVocabTerms.get(i), "Common-OTHER-" + i));
@@ -683,7 +684,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         });
 
         transactional(() -> em.merge(
-                parentTerms.get(0),
+                parentTerms.getFirst(),
                 descriptorFactory
                         .termDescriptor(parentVoc)
                         .addAttributeDescriptor(
@@ -693,8 +694,8 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         allTerms.addAll(parentTerms);
         allTerms.addAll(grandParentTerms);
 
-        final String searchString = getPrimaryLabel(directTerms.get(0))
-                .substring(0, getPrimaryLabel(directTerms.get(0)).length() - 2);
+        final String searchString = getPrimaryLabel(directTerms.getFirst())
+                .substring(0, getPrimaryLabel(directTerms.getFirst()).length() - 2);
 
         final List<URI> vocabularies = Arrays.asList(vocabulary.getUri(), parentVoc.getUri(), grandParent.getUri());
         final List<TermDto> result = sut.findAllInVocabularies(searchString, vocabularies, Constants.DEFAULT_PAGE_SPEC);
@@ -911,8 +912,8 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final Term parent = persistParentWithChild();
         final List<TermDto> result = sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, result.size());
-        assertEquals(new TermDto(parent), result.get(0));
-        assertEquals(parent.getSubTerms(), result.get(0).getSubTerms());
+        assertEquals(new TermDto(parent), result.getFirst());
+        assertEquals(parent.getSubTerms(), result.getFirst().getSubTerms());
     }
 
     @Test
@@ -922,8 +923,8 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<TermDto> result = sut.findAllRootsInVocabularies(
                 Collections.singletonList(vocabulary.getUri()), Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, result.size());
-        assertEquals(new TermDto(parent), result.get(0));
-        assertEquals(parent.getSubTerms(), result.get(0).getSubTerms());
+        assertEquals(new TermDto(parent), result.getFirst());
+        assertEquals(parent.getSubTerms(), result.getFirst().getSubTerms());
     }
 
     @Test
@@ -933,8 +934,8 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final String searchString = getPrimaryLabel(parent);
         final List<TermDto> result = sut.findAll(searchString, vocabulary, Constants.DEFAULT_PAGE_SPEC);
         assertEquals(1, result.size());
-        assertEquals(new TermDto(parent), result.get(0));
-        assertEquals(parent.getSubTerms(), result.get(0).getSubTerms());
+        assertEquals(new TermDto(parent), result.getFirst());
+        assertEquals(parent.getSubTerms(), result.getFirst().getSubTerms());
     }
 
     @Test
@@ -945,8 +946,8 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<TermDto> result = sut.findAllInVocabularies(
                 searchString, Collections.singletonList(vocabulary.getUri()), Constants.DEFAULT_PAGE_SPEC);
         assertEquals(1, result.size());
-        assertEquals(new TermDto(parent), result.get(0));
-        assertEquals(parent.getSubTerms(), result.get(0).getSubTerms());
+        assertEquals(new TermDto(parent), result.getFirst());
+        assertEquals(parent.getSubTerms(), result.getFirst().getSubTerms());
     }
 
     @Test
@@ -1044,7 +1045,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> terms = generateTerms(4);
         addTermsAndSave(new HashSet<>(terms), vocabulary);
         final Term childToReturn = Generator.generateTermWithId(vocabulary.getUri());
-        childToReturn.addParentTerm(terms.get(0));
+        childToReturn.addParentTerm(terms.getFirst());
         transactional(() -> em.persist(childToReturn, descriptorFactory.termDescriptor(childToReturn)));
 
         final List<TermDto> results = sut.findAllRoots(
@@ -1157,7 +1158,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         enableRdfsInference(em);
         final Term parent = Generator.generateTermWithId(vocabulary.getUri());
         final List<Term> children = IntStream.range(0, 5)
-                .mapToObj(i -> {
+                .mapToObj(_ -> {
                     final Term child = Generator.generateTermWithId(vocabulary.getUri());
                     child.setParentTerms(Collections.singleton(parent.toTermInfo()));
                     return child;
@@ -1197,13 +1198,13 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         });
         final List<TermDto> dto = sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, dto.size());
-        assertEquals(originalLabel, dto.get(0).getLabel().get(Environment.LANGUAGE));
+        assertEquals(originalLabel, dto.getFirst().getLabel().get(Environment.LANGUAGE));
         final String newLabel = originalLabel.toLowerCase();
         term.setLabel(MultilingualString.create(newLabel, Environment.LANGUAGE));
         transactional(() -> sut.update(term));
         final List<TermDto> result = sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, result.size());
-        assertEquals(newLabel, result.get(0).getLabel().get(Environment.LANGUAGE));
+        assertEquals(newLabel, result.getFirst().getLabel().get(Environment.LANGUAGE));
     }
 
     @Test
@@ -1272,7 +1273,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> rootTerms = generateTerms(4);
         addTermsAndSave(rootTerms, vocabulary);
         rootTerms.sort(Comparator.comparing(Environment::getPrimaryLabel));
-        final Term toInclude = rootTerms.get(0);
+        final Term toInclude = rootTerms.getFirst();
 
         final List<TermDto> result = sut.findAllRoots(
                 vocabulary, PageRequest.of(0, rootTerms.size() / 2), Collections.singleton(toInclude.getUri()));
@@ -1308,7 +1309,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<TermDto> rootsBefore =
                 sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, rootsBefore.size());
-        assertTrue(rootsBefore.get(0).getSubTerms().stream()
+        assertTrue(rootsBefore.getFirst().getSubTerms().stream()
                 .anyMatch(ti -> ti.getUri().equals(term.getUri())));
 
         final Term toUpdate = sut.find(term.getUri()).get();
@@ -1338,7 +1339,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<TermDto> rootsBefore =
                 sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, rootsBefore.size());
-        assertThat(rootsBefore.get(0).getSubTerms(), anyOf(nullValue(), emptyCollectionOf(TermInfo.class)));
+        assertThat(rootsBefore.getFirst().getSubTerms(), anyOf(nullValue(), emptyCollectionOf(TermInfo.class)));
 
         final Term term = Generator.generateTermWithId(vocabulary.getUri());
         term.setVocabulary(vocabulary.getUri());
@@ -1347,8 +1348,8 @@ class TermDaoTest extends BaseTermDaoTestRunner {
 
         final List<TermDto> roots = sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, roots.size());
-        assertTrue(
-                roots.get(0).getSubTerms().stream().anyMatch(ti -> ti.getUri().equals(term.getUri())));
+        assertTrue(roots.getFirst().getSubTerms().stream()
+                .anyMatch(ti -> ti.getUri().equals(term.getUri())));
     }
 
     @Test
@@ -1368,14 +1369,14 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<TermDto> rootsBefore =
                 sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, rootsBefore.size());
-        assertTrue(rootsBefore.get(0).getSubTerms().stream()
+        assertTrue(rootsBefore.getFirst().getSubTerms().stream()
                 .anyMatch(ti -> ti.getUri().equals(term.getUri())));
 
         transactional(() -> sut.remove(term));
 
         final List<TermDto> roots = sut.findAllRoots(vocabulary, Constants.DEFAULT_PAGE_SPEC, Collections.emptyList());
         assertEquals(1, roots.size());
-        assertThat(roots.get(0).getSubTerms(), anyOf(nullValue(), emptyCollectionOf(TermInfo.class)));
+        assertThat(roots.getFirst().getSubTerms(), anyOf(nullValue(), emptyCollectionOf(TermInfo.class)));
     }
 
     @Test
@@ -1447,7 +1448,7 @@ class TermDaoTest extends BaseTermDaoTestRunner {
         final List<Term> terms = generateTerms(2);
         addTermsAndSave(new HashSet<>(terms), vocabulary);
 
-        final Term term = terms.get(0);
+        final Term term = terms.getFirst();
         final String label = term.getLabel().get(Environment.LANGUAGE);
         final Optional<URI> result = sut.findIdentifierByLabel(label, vocabulary, Environment.LANGUAGE);
         assertTrue(result.isPresent());

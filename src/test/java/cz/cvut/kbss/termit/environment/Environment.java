@@ -211,6 +211,21 @@ public class Environment {
         }
     }
 
+    /**
+     * Clears the underlying repository and JOPA second-level cache.
+     *
+     * @param em EntityManager to allow access to the underlying repository
+     */
+    public static void clearRepositoryAndCaches(EntityManager em) {
+        final Repository repo = em.unwrap(Repository.class);
+        try (final RepositoryConnection conn = repo.getConnection()) {
+            conn.begin();
+            conn.clear();
+            conn.commit();
+        }
+        em.getEntityManagerFactory().getCache().evictAll();
+    }
+
     public static List<TermDto> termsToDtos(List<Term> terms) {
         return terms.stream().map(TermDto::new).collect(Collectors.toList());
     }

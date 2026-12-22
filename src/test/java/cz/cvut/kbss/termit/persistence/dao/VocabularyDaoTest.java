@@ -53,17 +53,18 @@ import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.repository.Repository;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.rio.RDFFormat;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.io.StringReader;
@@ -100,7 +101,6 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class VocabularyDaoTest extends BaseDaoTestRunner {
 
     @Autowired
@@ -127,6 +127,12 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         transactional(() -> em.persist(author));
         Environment.setCurrentUser(author);
         sut.setApplicationEventPublisher(eventPublisher);
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
+        Mockito.reset(eventPublisher, changeRecordDao);
     }
 
     @Test

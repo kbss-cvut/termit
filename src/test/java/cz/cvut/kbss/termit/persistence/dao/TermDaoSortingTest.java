@@ -19,15 +19,17 @@ package cz.cvut.kbss.termit.persistence.dao;
 
 import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.termit.dto.listing.FlatTermDto;
+import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
 import cz.cvut.kbss.termit.model.Term;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -36,7 +38,6 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TermDaoSortingTest extends BaseTermDaoTestRunner {
 
     @Autowired
@@ -46,6 +47,12 @@ class TermDaoSortingTest extends BaseTermDaoTestRunner {
     void setUp() {
         super.setUp();
         sut.setApplicationEventPublisher(eventPublisher);
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
+        Mockito.reset(eventPublisher);
     }
 
     private Term createTerm(String label, String lang) {

@@ -41,12 +41,12 @@ import org.eclipse.rdf4j.model.ValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.eclipse.rdf4j.repository.Repository;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -72,7 +72,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TermOccurrenceDaoTest extends BaseDaoTestRunner {
 
     private static final String FILE_LABEL = "test.html";
@@ -91,6 +90,11 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         Environment.setCurrentUser(user);
         transactional(() -> em.persist(user));
         enableRdfsInference(em);
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
     }
 
     @Test
@@ -191,7 +195,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findAllTargetingFileCorrectlyReconstructsOccurrencesWithTargetAndSelectors() {
-        enableRdfsInference(em);
         final File fOne = new File();
         fOne.setLabel("fOne.html");
         final File fTwo = new File();
@@ -217,7 +220,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findAllReturnsEmptyListWhenNoOccurrencesAreFound() {
-        enableRdfsInference(em);
         final File fTwo = new File();
         fTwo.setLabel("fTwo.html");
         fTwo.setUri(Generator.generateUri());
@@ -248,8 +250,8 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         final Map<Term, List<TermOccurrence>> allOccurrences = generateOccurrences(true, file);
         assertFalse(sut.findAllTargeting(file).isEmpty());
         final List<TermOccurrence> retained = new ArrayList<>();
-        transactional(() -> allOccurrences.forEach((t, list) -> list.stream()
-                .filter(to -> Generator.randomBoolean())
+        transactional(() -> allOccurrences.forEach((_, list) -> list.stream()
+                .filter(_ -> Generator.randomBoolean())
                 .forEach(to -> {
                     to.removeType(Vocabulary.s_c_suggested_term_occurrence);
                     retained.add(to);
@@ -267,8 +269,8 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         final File file = Generator.generateFileWithId(FILE_LABEL);
         final Map<Term, List<TermOccurrence>> allOccurrences = generateOccurrences(true, file);
         assertFalse(sut.findAllTargeting(file).isEmpty());
-        transactional(() -> allOccurrences.forEach((t, list) -> list.stream()
-                .filter(to -> Generator.randomBoolean())
+        transactional(() -> allOccurrences.forEach((_, list) -> list.stream()
+                .filter(_ -> Generator.randomBoolean())
                 .forEach(to -> {
                     to.removeType(Vocabulary.s_c_suggested_term_occurrence);
                     em.merge(to);
@@ -286,7 +288,7 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         file.setLabel(FILE_LABEL);
         final Map<Term, List<TermOccurrence>> allOccurrences = generateOccurrences(true, file);
         assertFalse(sut.findAllTargeting(file).isEmpty());
-        transactional(() -> allOccurrences.forEach((t, list) -> list.forEach(to -> {
+        transactional(() -> allOccurrences.forEach((_, list) -> list.forEach(to -> {
             to.removeType(Vocabulary.s_c_suggested_term_occurrence);
             em.merge(to);
         })));
@@ -321,7 +323,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findAllDefinitionalOfReturnsOnlyDefinitionalOccurrencesOfSpecifiedTerm() {
-        enableRdfsInference(em);
         final Term term = Generator.generateTermWithId();
         final Term otherTerm = Generator.generateTermWithId();
         generateDefinitionalOccurrence(term, otherTerm);
@@ -420,7 +421,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         final File fTwo = Generator.generateFileWithId("testTwo.html");
         final Document document = getDocument(fOne, fTwo);
         transactional(() -> {
-            enableRdfsInference(em);
             em.persist(term);
             em.persist(fOne);
             em.persist(fTwo);
@@ -453,7 +453,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         final File fTwo = Generator.generateFileWithId("testTwo.html");
         final Document document = getDocument(fOne, fTwo);
         transactional(() -> {
-            enableRdfsInference(em);
             em.persist(term);
             em.persist(fOne);
             em.persist(fTwo);
@@ -475,7 +474,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         final File file = Generator.generateFileWithId("testOne.html");
         final Document document = getDocument(file);
         transactional(() -> {
-            enableRdfsInference(em);
             em.persist(term);
             em.persist(file);
             em.persist(document);
@@ -490,7 +488,7 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
 
     private List<TermOccurrence> generateTermOccurrences(Term term, Asset<?> target, boolean suggested) {
         final List<TermOccurrence> occurrences = IntStream.range(0, Generator.randomInt(5, 10))
-                .mapToObj(i -> Generator.generateTermOccurrence(term, target, suggested))
+                .mapToObj(_ -> Generator.generateTermOccurrence(term, target, suggested))
                 .collect(Collectors.toList());
         transactional(() -> occurrences.forEach(to -> {
             em.persist(to);
@@ -518,7 +516,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         final File file = Generator.generateFileWithId("test.html");
         final Document document = getDocument(file);
         transactional(() -> {
-            enableRdfsInference(em);
             em.persist(term);
             em.persist(file);
             em.persist(document);
@@ -539,7 +536,6 @@ class TermOccurrenceDaoTest extends BaseDaoTestRunner {
         final File file = Generator.generateFileWithId("test.html");
         final Document document = getDocument(file);
         transactional(() -> {
-            enableRdfsInference(em);
             em.persist(term);
             em.persist(targetTerm);
             em.persist(file);

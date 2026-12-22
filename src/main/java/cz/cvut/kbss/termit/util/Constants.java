@@ -55,7 +55,7 @@ public class Constants {
      *
      * <p>I.e., the request asks for the first page (number = 0) and its size is {@link Integer#MAX_VALUE}.
      */
-    public static final Pageable DEFAULT_PAGE_SPEC = PageRequest.of(0, DEFAULT_PAGE_SIZE);
+    public static final Pageable DEFAULT_PAGE_SPEC = PageRequest.ofSize(DEFAULT_PAGE_SIZE);
 
     /**
      * Path to directory containing queries used by the system.

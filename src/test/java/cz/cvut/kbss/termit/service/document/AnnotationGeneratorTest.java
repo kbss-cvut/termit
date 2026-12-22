@@ -22,6 +22,7 @@ import cz.cvut.kbss.jopa.model.MultilingualString;
 import cz.cvut.kbss.jopa.model.descriptors.Descriptor;
 import cz.cvut.kbss.jopa.model.descriptors.EntityDescriptor;
 import cz.cvut.kbss.jopa.vocabulary.SKOS;
+import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
 import cz.cvut.kbss.termit.exception.AnnotationGenerationException;
 import cz.cvut.kbss.termit.model.Term;
@@ -41,10 +42,10 @@ import cz.cvut.kbss.termit.util.Vocabulary;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.web.WebAppConfiguration;
 
@@ -73,7 +74,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Needed for the request-scoped occurrence resolver bean to work
 @WebAppConfiguration
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class AnnotationGeneratorTest extends BaseServiceTestRunner {
 
     private static final URI TERM_ID = URI.create("http://onto.fel.cvut.cz/ontologies/mpp/domains/uzemni-plan");
@@ -144,6 +144,11 @@ class AnnotationGeneratorTest extends BaseServiceTestRunner {
             em.persist(termTwo, descriptorFactory.termDescriptor(vocabulary));
         });
         enableRdfsInference(em);
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
     }
 
     private void generateFile() throws Exception {
@@ -400,7 +405,7 @@ class AnnotationGeneratorTest extends BaseServiceTestRunner {
         sut.generateAnnotations(content, file);
         final List<TermOccurrence> allOccurrences = termOccurrenceDao.findAllTargeting(file);
         assertEquals(1, allOccurrences.size());
-        assertEquals(term.getUri(), allOccurrences.get(0).getTerm());
+        assertEquals(term.getUri(), allOccurrences.getFirst().getTerm());
     }
 
     @Test
@@ -426,7 +431,7 @@ class AnnotationGeneratorTest extends BaseServiceTestRunner {
         sut.generateAnnotations(loadFile("data/rdfa-simple.html"), file);
         final List<TermOccurrence> occurrencesOne = termOccurrenceDao.findAllTargeting(file);
         final List<TermOccurrence> confirmed =
-                occurrencesOne.stream().filter(to -> Generator.randomBoolean()).toList();
+                occurrencesOne.stream().filter(_ -> Generator.randomBoolean()).toList();
         transactional(() -> confirmed.forEach(to -> {
             to.removeType(Vocabulary.s_c_suggested_term_occurrence);
             em.merge(to);

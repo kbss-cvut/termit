@@ -6,6 +6,7 @@ import cz.cvut.kbss.jopa.vocabulary.SKOS;
 import cz.cvut.kbss.termit.dto.meta.AnnotatedTermRelationship;
 import cz.cvut.kbss.termit.dto.meta.TermRelationshipAnnotation;
 import cz.cvut.kbss.termit.dto.rdf.RdfRelationship;
+import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.event.BeforeTermRemovedEvent;
 import cz.cvut.kbss.termit.model.Term;
 import cz.cvut.kbss.termit.persistence.dao.BaseDaoTestRunner;
@@ -16,9 +17,9 @@ import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.eclipse.rdf4j.repository.Repository;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.rio.RDFFormat;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -34,7 +35,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
 
     private static final URI SUBJECT = URI.create("http://onto.fel.cvut.cz/ontologies/application/termit/subject");
@@ -47,6 +47,11 @@ class TermRelationshipAnnotationDaoTest extends BaseDaoTestRunner {
 
     @Autowired
     private TermRelationshipAnnotationDao sut;
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
+    }
 
     @Test
     void findAllForSubjectRetrievesAnnotationsForGivenTerm() {

@@ -18,13 +18,14 @@
 package cz.cvut.kbss.termit.persistence.dao;
 
 import cz.cvut.kbss.jopa.model.EntityManager;
+import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
 import cz.cvut.kbss.termit.model.UserAccount;
 import cz.cvut.kbss.termit.util.Vocabulary;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.util.Comparator;
 import java.util.List;
@@ -37,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @Tag("dao")
 class UserAccountDaoTest extends BaseDaoTestRunner {
 
@@ -46,6 +46,11 @@ class UserAccountDaoTest extends BaseDaoTestRunner {
 
     @Autowired
     private UserAccountDao sut;
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
+    }
 
     @Test
     void findByUsernameReturnsMatchingUser() {
@@ -80,8 +85,8 @@ class UserAccountDaoTest extends BaseDaoTestRunner {
     @Test
     void findAllReturnsAccountsSortedByUserLastNameAndFirstName() {
         final List<UserAccount> accounts = IntStream.range(0, 10)
-                                                    .mapToObj(i -> Generator.generateUserAccountWithPassword()).collect(
-                        Collectors.toList());
+                .mapToObj(_ -> Generator.generateUserAccountWithPassword())
+                .collect(Collectors.toList());
         transactional(() -> accounts.forEach(em::persist));
 
         final List<UserAccount> result = sut.findAll();

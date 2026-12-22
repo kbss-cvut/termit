@@ -177,7 +177,7 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
      */
     private List<Term> generateTerms(Vocabulary vocabulary, int count) {
         final List<Term> terms = IntStream.range(0, count - 1)
-                .mapToObj(i -> generateRootTerm(vocabulary))
+                .mapToObj(_ -> generateRootTerm(vocabulary))
                 .collect(Collectors.toCollection(ArrayList::new));
         // the parent must be persisted first, so the sub term is prepended once all root terms exist
         terms.add(generateSubTerm(vocabulary, terms.getFirst()));
@@ -438,9 +438,10 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         terms.sort(TERM_LABEL_COMPARATOR);
 
         // ensure no original term exists
-        termsA.stream().map(HasIdentifier::getUri).map(termService::find).forEach(term -> {
-            assertTrue(term.isEmpty(), "Term not migrated!");
-        });
+        termsA.stream()
+                .map(HasIdentifier::getUri)
+                .map(termService::find)
+                .forEach(term -> assertTrue(term.isEmpty(), "Term not migrated!"));
 
         for (int i = 0; i < terms.size(); i++) {
             final FlatTermDto migratedTerm = (FlatTermDto) terms.get(i);
@@ -758,9 +759,7 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         final String namespace = generateNamespace();
         final URI termUri = URI.create(namespace + IdentifierResolver.extractIdentifierFragment(illegalTerm.getUri()));
         // prepare term that is not in the vocabulary namespace
-        transactional(() -> {
-            iriMigrationDao.migrateIdentifier(new IriMigrationPair(illegalTerm.getUri(), termUri));
-        });
+        transactional(() -> iriMigrationDao.migrateIdentifier(new IriMigrationPair(illegalTerm.getUri(), termUri)));
         illegalTerm.setUri(termUri);
 
         final String newNamespace = generateNamespace();
@@ -999,9 +998,8 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         final String fragment = IdentifierResolver.extractIdentifierFragment(alreadyMigrated.getUri());
         final URI alreadyMigratedUri = URI.create(newNamespace + fragment);
         // prepare already migrated term
-        transactional(() -> {
-            iriMigrationDao.migrateIdentifier(new IriMigrationPair(alreadyMigrated.getUri(), alreadyMigratedUri));
-        });
+        transactional(() ->
+                iriMigrationDao.migrateIdentifier(new IriMigrationPair(alreadyMigrated.getUri(), alreadyMigratedUri)));
         alreadyMigrated.setUri(alreadyMigratedUri);
 
         final IriMigrationPair iris = iriMigration(vocabularyA.getUri());

@@ -31,7 +31,7 @@ import cz.cvut.kbss.termit.model.comment.Comment;
 import cz.cvut.kbss.termit.persistence.dao.TermDao;
 import cz.cvut.kbss.termit.service.BaseServiceTestRunner;
 import cz.cvut.kbss.termit.service.security.SecurityUtils;
-import jakarta.validation.Validator;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,8 +39,9 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+
+import jakarta.validation.Validator;
 
 import java.net.URI;
 import java.time.Instant;
@@ -53,7 +54,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class BaseAssetRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Autowired
@@ -68,9 +68,8 @@ class BaseAssetRepositoryServiceTest extends BaseServiceTestRunner {
     public static class Config {
 
         @Bean
-        public BaseAssetRepositoryServiceImpl baseRepositoryAssetService(TermDao dao,
-                                                                         Validator validator,
-                                                                         SecurityUtils securityUtils) {
+        public BaseAssetRepositoryServiceImpl baseRepositoryAssetService(
+                TermDao dao, Validator validator, SecurityUtils securityUtils) {
             return new BaseAssetRepositoryServiceImpl(dao, validator, securityUtils);
         }
 
@@ -87,23 +86,31 @@ class BaseAssetRepositoryServiceTest extends BaseServiceTestRunner {
         Environment.setCurrentUser(author);
     }
 
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
+    }
+
     private void setCreated(List<? extends AbstractChangeRecord> changeRecords) {
         for (int i = 0; i < changeRecords.size(); i++) {
-            changeRecords.get(i).setTimestamp(Instant.ofEpochMilli(System.currentTimeMillis() - (long) i * 3600 * 1000));
+            changeRecords
+                    .get(i)
+                    .setTimestamp(Instant.ofEpochMilli(System.currentTimeMillis() - (long) i * 3600 * 1000));
         }
     }
 
     @Test
     void findLastCommentedLoadsLastCommentedItems() {
         enableRdfsInference(em);
-        final List<Term> terms = IntStream.range(0, 5).mapToObj(i -> Generator.generateTermWithId())
-            .collect(Collectors.toList());
+        final List<Term> terms = IntStream.range(0, 5)
+                .mapToObj(_ -> Generator.generateTermWithId())
+                .toList();
         AtomicInteger i = new AtomicInteger(0);
-        terms.forEach( t -> t.setLabel(MultilingualString.create("Term " + i.incrementAndGet(),Environment.LANGUAGE)));
+        terms.forEach(t -> t.setLabel(MultilingualString.create("Term " + i.incrementAndGet(), Environment.LANGUAGE)));
         transactional(() -> terms.forEach(em::persist));
 
-        final List<Comment> comments = terms.stream().map(t -> Generator.generateComment(author,t)).collect(
-            Collectors.toList());
+        final List<Comment> comments =
+                terms.stream().map(t -> Generator.generateComment(author, t)).toList();
         transactional(() -> comments.forEach(em::persist));
 
         em.getEntityManagerFactory().getCache().evictAll();
@@ -116,20 +123,20 @@ class BaseAssetRepositoryServiceTest extends BaseServiceTestRunner {
     @Test
     void findMyLastCommentedLoadsLastCommentedItems() {
         enableRdfsInference(em);
-        final List<Term> terms = IntStream.range(0, 5).mapToObj(i -> Generator.generateTermWithId())
-            .collect(Collectors.toList());
+        final List<Term> terms = IntStream.range(0, 5)
+                .mapToObj(_ -> Generator.generateTermWithId())
+                .toList();
         AtomicInteger i = new AtomicInteger(0);
-        terms.forEach( t -> t.setLabel(MultilingualString.create("Term " + i.incrementAndGet(),Environment.LANGUAGE)));
+        terms.forEach(t -> t.setLabel(MultilingualString.create("Term " + i.incrementAndGet(), Environment.LANGUAGE)));
         transactional(() -> terms.forEach(em::persist));
 
-        final List<PersistChangeRecord> persistRecords = terms.stream().map(Generator::generatePersistChange)
-            .collect(
-                Collectors.toList());
+        final List<PersistChangeRecord> persistRecords =
+                terms.stream().map(Generator::generatePersistChange).collect(Collectors.toList());
         setCreated(persistRecords);
         transactional(() -> persistRecords.forEach(em::persist));
 
-        final List<Comment> comments = terms.stream().map(t -> Generator.generateComment(author,t)).collect(
-            Collectors.toList());
+        final List<Comment> comments =
+                terms.stream().map(t -> Generator.generateComment(author, t)).toList();
         transactional(() -> comments.forEach(em::persist));
 
         em.getEntityManagerFactory().getCache().evictAll();
@@ -142,27 +149,28 @@ class BaseAssetRepositoryServiceTest extends BaseServiceTestRunner {
     @Test
     void findLastCommentedInReactionLoadsLastCommentedItems() {
         enableRdfsInference(em);
-        final List<Term> terms = IntStream.range(0, 5).mapToObj(i -> Generator.generateTermWithId())
-            .collect(Collectors.toList());
+        final List<Term> terms = IntStream.range(0, 5)
+                .mapToObj(_ -> Generator.generateTermWithId())
+                .toList();
         AtomicInteger i = new AtomicInteger(0);
-        terms.forEach( t -> t.setLabel(MultilingualString.create("Term " + i.incrementAndGet(),Environment.LANGUAGE)));
+        terms.forEach(t -> t.setLabel(MultilingualString.create("Term " + i.incrementAndGet(), Environment.LANGUAGE)));
         transactional(() -> terms.forEach(em::persist));
 
-        final List<PersistChangeRecord> persistRecords = terms.stream().map(Generator::generatePersistChange)
-            .collect(
-                Collectors.toList());
+        final List<PersistChangeRecord> persistRecords =
+                terms.stream().map(Generator::generatePersistChange).collect(Collectors.toList());
         setCreated(persistRecords);
         transactional(() -> persistRecords.forEach(em::persist));
 
-        final List<Comment> comments = terms.stream().map(t -> Generator.generateComment(author,t)).collect(
-            Collectors.toList());
+        final List<Comment> comments =
+                terms.stream().map(t -> Generator.generateComment(author, t)).toList();
         transactional(() -> comments.forEach(em::persist));
 
         User anotherUser = Generator.generateUserWithId();
         transactional(() -> em.persist(anotherUser));
 
-        final List<Comment> otherComments = terms.stream().map(t -> Generator.generateComment(anotherUser,t)).collect(
-            Collectors.toList());
+        final List<Comment> otherComments = terms.stream()
+                .map(t -> Generator.generateComment(anotherUser, t))
+                .toList();
         transactional(() -> otherComments.forEach(em::persist));
 
         em.getEntityManagerFactory().getCache().evictAll();
@@ -170,9 +178,7 @@ class BaseAssetRepositoryServiceTest extends BaseServiceTestRunner {
         final int count = 2;
         final Page<RecentlyCommentedAsset> result = sut.findLastCommentedInReaction(author, PageRequest.of(0, count));
         assertEquals(count, result.getNumberOfElements());
-        result.forEach(a ->
-            assertNotNull(a.getMyLastComment())
-        );
+        result.forEach(a -> assertNotNull(a.getMyLastComment()));
     }
 
     @Test

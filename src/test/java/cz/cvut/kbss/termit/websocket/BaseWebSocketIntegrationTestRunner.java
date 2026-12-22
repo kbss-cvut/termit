@@ -33,12 +33,13 @@ import cz.cvut.kbss.termit.service.security.TermItUserDetailsService;
 import cz.cvut.kbss.termit.util.Configuration;
 import cz.cvut.kbss.termit.util.longrunning.LongRunningTasksRegistry;
 import cz.cvut.kbss.termit.websocket.handler.WebSocketExceptionHandler;
-import jakarta.annotation.Nonnull;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +54,6 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -65,6 +65,8 @@ import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+
+import jakarta.annotation.Nonnull;
 
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -79,25 +81,26 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 @EnableAspectJAutoProxy
 @EnableConfigurationProperties({Configuration.class})
 @ContextConfiguration(
-        classes = {TestConfig.class, TestPersistenceConfig.class, TestServiceConfig.class, AppConfig.class,
-                   SecurityConfig.class, WebAppConfig.class, WebSocketConfig.class, WebSocketMessageBrokerConfig.class,
-                   JwtConfig.class},
+        classes = {
+            TestConfig.class, TestPersistenceConfig.class, TestServiceConfig.class, AppConfig.class,
+            SecurityConfig.class, WebAppConfig.class, WebSocketConfig.class, WebSocketMessageBrokerConfig.class,
+            JwtConfig.class
+        },
         initializers = {ConfigDataApplicationContextInitializer.class})
-@ComponentScan(
-        {"cz.cvut.kbss.termit.security", "cz.cvut.kbss.termit.websocket", "cz.cvut.kbss.termit.websocket.handler"})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+@ComponentScan({"cz.cvut.kbss.termit.security", "cz.cvut.kbss.termit.websocket", "cz.cvut.kbss.termit.websocket.handler"
+})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class BaseWebSocketIntegrationTestRunner {
 
     protected Logger LOG = LoggerFactory.getLogger(this.getClass());
+
+    protected static WebSocketStompClient stompClient;
 
     @MockitoSpyBean
     protected WebSocketExceptionHandler webSocketExceptionHandler;
 
     @MockitoBean
     protected LongRunningTasksRegistry longRunningTasksRegistry;
-
-    protected WebSocketStompClient stompClient;
 
     @Value("ws://localhost:${local.server.port}/ws")
     protected String url;
@@ -114,10 +117,13 @@ public abstract class BaseWebSocketIntegrationTestRunner {
         return jwtUtils.generateToken(userDetails.getUser(), userDetails.getAuthorities());
     }
 
+    @BeforeAll
+    static void setUpBeforeAll() {
+        stompClient = new WebSocketStompClient(new StandardWebSocketClient());
+    }
+
     @BeforeEach
     void runnerSetup() {
-        stompClient = new WebSocketStompClient(new StandardWebSocketClient());
-
         userDetails = new TermItUserDetails(Generator.generateUserAccountWithPassword());
         doReturn(userDetails).when(userDetailsService).loadUserByUsername(userDetails.getUsername());
     }
@@ -125,6 +131,7 @@ public abstract class BaseWebSocketIntegrationTestRunner {
     @AfterEach
     protected void runnerAfterEach() {
         verifyNoMoreInteractions(webSocketExceptionHandler);
+        Mockito.reset(webSocketExceptionHandler, longRunningTasksRegistry, userDetailsService);
     }
 
     protected class TestWebSocketSessionHandler implements WebSocketHandler {
@@ -173,8 +180,12 @@ public abstract class BaseWebSocketIntegrationTestRunner {
         }
 
         @Override
-        public void handleException(@Nonnull StompSession session, StompCommand command, @Nonnull StompHeaders headers,
-                                    @Nonnull byte[] payload, @Nonnull Throwable exception) {
+        public void handleException(
+                @Nonnull StompSession session,
+                StompCommand command,
+                @Nonnull StompHeaders headers,
+                @Nonnull byte[] payload,
+                @Nonnull Throwable exception) {
             super.handleException(session, command, headers, payload, exception);
             this.exception.set(exception);
             LOG.error("STOMP exception", exception);

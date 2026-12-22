@@ -23,17 +23,18 @@ import cz.cvut.kbss.termit.event.LoginFailureEvent;
 import cz.cvut.kbss.termit.event.LoginSuccessEvent;
 import cz.cvut.kbss.termit.model.UserAccount;
 import cz.cvut.kbss.termit.security.SecurityConstants;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
@@ -48,7 +49,6 @@ import static org.mockito.Mockito.verify;
 @Execution(ExecutionMode.SAME_THREAD)
 @ExtendWith(SpringExtension.class)
 @ContextConfiguration(classes = {RuntimeBasedLoginTrackerTest.Config.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 public class RuntimeBasedLoginTrackerTest {
 
     @Configuration
@@ -75,6 +75,11 @@ public class RuntimeBasedLoginTrackerTest {
     @BeforeEach
     void setUp() {
         this.user = Generator.generateUserAccount();
+    }
+
+    @AfterEach
+    void tearDown() {
+        Mockito.reset(listener);
     }
 
     @Test

@@ -4,11 +4,12 @@ import cz.cvut.kbss.jopa.model.EntityManager;
 import cz.cvut.kbss.termit.environment.Generator;
 import cz.cvut.kbss.termit.model.resource.File;
 import cz.cvut.kbss.termit.service.document.BaseDocumentTestRunner;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.ArrayList;
@@ -23,7 +24,6 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 public class ScheduledDocumentBackupManagerTest extends BaseDocumentTestRunner {
     @Autowired
     private ScheduledDocumentBackupManager sut;
@@ -43,13 +43,17 @@ public class ScheduledDocumentBackupManagerTest extends BaseDocumentTestRunner {
         transactional(() -> em.persist(document));
 
         // generate files with different modified timestamps
-        Generator.generateDocumentFilesWithBackupTimestamps(document)
-                .forEach(file -> {
-                    transactional(() -> em.persist(file));
-                    if (file.getModified().isAfter(file.getLastBackup())) {
-                        modifiedAfterBackup.add(file);
-                    }
-                });
+        Generator.generateDocumentFilesWithBackupTimestamps(document).forEach(file -> {
+            transactional(() -> em.persist(file));
+            if (file.getModified().isAfter(file.getLastBackup())) {
+                modifiedAfterBackup.add(file);
+            }
+        });
+    }
+
+    @AfterEach
+    void tearDown() {
+        Mockito.reset(backupManager);
     }
 
     @Test
@@ -57,7 +61,8 @@ public class ScheduledDocumentBackupManagerTest extends BaseDocumentTestRunner {
         doNothing().when(backupManager).createBackup(any(), any());
         sut.backupModifiedDocuments();
         ArgumentCaptor<File> fileCaptor = ArgumentCaptor.forClass(File.class);
-        verify(backupManager, times(modifiedAfterBackup.size())).createBackup(fileCaptor.capture(), eq(BackupReason.SCHEDULED));
+        verify(backupManager, times(modifiedAfterBackup.size()))
+                .createBackup(fileCaptor.capture(), eq(BackupReason.SCHEDULED));
         List<File> files = fileCaptor.getAllValues();
         assertFalse(files.isEmpty());
         assertEquals(modifiedAfterBackup.size(), files.size());

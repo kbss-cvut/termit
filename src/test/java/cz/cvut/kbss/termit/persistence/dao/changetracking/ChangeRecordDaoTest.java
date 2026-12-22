@@ -36,13 +36,13 @@ import cz.cvut.kbss.termit.model.changetracking.PersistChangeRecord;
 import cz.cvut.kbss.termit.model.changetracking.UpdateChangeRecord;
 import cz.cvut.kbss.termit.persistence.dao.BaseDaoTestRunner;
 import cz.cvut.kbss.termit.util.Utils;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.net.URI;
 import java.time.Instant;
@@ -70,7 +70,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class ChangeRecordDaoTest extends BaseDaoTestRunner {
     private static final URI SKOS_CONCEPT = URI.create(SKOS.CONCEPT);
 
@@ -92,6 +91,11 @@ class ChangeRecordDaoTest extends BaseDaoTestRunner {
         this.vocabulary = Generator.generateVocabularyWithId();
         this.author = Generator.generateUserWithId();
         transactional(() -> em.persist(author));
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
     }
 
     @Test
@@ -244,8 +248,8 @@ class ChangeRecordDaoTest extends BaseDaoTestRunner {
 
         final List<AbstractChangeRecord> result = sut.findAll(vocabulary);
         assertEquals(1, result.size());
-        assertThat(result.get(0), instanceOf(UpdateChangeRecord.class));
-        final UpdateChangeRecord updateRecord = (UpdateChangeRecord) result.get(0);
+        assertThat(result.getFirst(), instanceOf(UpdateChangeRecord.class));
+        final UpdateChangeRecord updateRecord = (UpdateChangeRecord) result.getFirst();
         assertEquals(Collections.singleton(original), updateRecord.getOriginalValue());
         assertEquals(Collections.singleton(newValue), consolidateMultilingualStrings(updateRecord.getNewValue()));
     }

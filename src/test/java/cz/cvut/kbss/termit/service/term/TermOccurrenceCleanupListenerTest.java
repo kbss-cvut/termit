@@ -30,10 +30,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -54,7 +54,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 @ContextConfiguration(classes = {TestAsyncConfig.class, TestAuthenticationStackConfig.class})
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TermOccurrenceCleanupListenerTest extends BaseServiceTestRunner {
 
     @Autowired
@@ -123,6 +122,8 @@ class TermOccurrenceCleanupListenerTest extends BaseServiceTestRunner {
             awaitCleanup();
         } finally {
             Environment.resetCurrentUser();
+            transactional(() -> Environment.clearRepositoryAndCaches(em));
+            Mockito.reset(termOccurrenceDao);
         }
     }
 

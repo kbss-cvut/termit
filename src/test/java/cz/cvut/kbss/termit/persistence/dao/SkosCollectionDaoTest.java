@@ -20,6 +20,7 @@ import cz.cvut.kbss.termit.model.collection.TermCollection_;
 import cz.cvut.kbss.termit.model.util.HasIdentifier;
 import cz.cvut.kbss.termit.persistence.context.DescriptorFactory;
 import cz.cvut.kbss.termit.persistence.snapshot.CascadingSnapshotCreator;
+import cz.cvut.kbss.termit.util.Constants;
 import cz.cvut.kbss.termit.util.Utils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SkosCollectionDaoTest extends BaseDaoTestRunner {
-    private static final Pageable PAGEABLE_ALL = PageRequest.ofSize(Integer.MAX_VALUE);
+
+    private static boolean modelLoaded = false;
 
     @Autowired
     private EntityManager em;
@@ -80,7 +82,10 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
 
     @BeforeEach
     void setUp() {
-        enableRdfsInference(em);
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
         vocabulary = Generator.generateVocabularyWithId();
         vocabularyDescriptor = descriptorFactory.vocabularyDescriptor(vocabulary);
         transactional(() -> vocabularyDao.persist(vocabulary));
@@ -313,7 +318,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final TermCollection otherCollection = Generator.generateTermCollection(anotherVocabulary);
         persistVocabulary(anotherVocabulary, List.of(otherCollection));
 
-        final List<SkosCollectionDto> result = sut.findAll(null, PAGEABLE_ALL).getContent();
+        final List<SkosCollectionDto> result =
+                sut.findAll(null, Constants.DEFAULT_PAGE_SPEC).getContent();
 
         assertThat(identifiers(result))
                 .contains(unorderedCollection.getUri(), orderedCollection.getUri(), otherCollection.getUri());
@@ -322,7 +328,7 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
     @ParameterizedTest
     @NullAndEmptySource
     void findAllReturnsAllCollectionsForNullOrEmptySearchString(String searchString) {
-        final Page<SkosCollectionDto> result = sut.findAll(searchString, PAGEABLE_ALL);
+        final Page<SkosCollectionDto> result = sut.findAll(searchString, Constants.DEFAULT_PAGE_SPEC);
 
         assertThat(identifiers(result.getContent())).contains(unorderedCollection.getUri(), orderedCollection.getUri());
         assertEquals(result.getContent().size(), result.getTotalElements());
@@ -352,7 +358,7 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findAllReturnsEmptyPageWhenNoCollectionMatchesSearchString() {
-        final Page<SkosCollectionDto> result = sut.findAll("nonexistent", PAGEABLE_ALL);
+        final Page<SkosCollectionDto> result = sut.findAll("nonexistent", Constants.DEFAULT_PAGE_SPEC);
 
         assertTrue(result.isEmpty());
         assertEquals(0, result.getTotalElements());
@@ -367,8 +373,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
                 .toList();
         persistVocabulary(anotherVocabulary, additional);
 
-        final Set<URI> allCollections =
-                new HashSet<>(identifiers(sut.findAll(null, PAGEABLE_ALL).getContent()));
+        final Set<URI> allCollections = new HashSet<>(
+                identifiers(sut.findAll(null, Constants.DEFAULT_PAGE_SPEC).getContent()));
 
         final int pageSize = 2;
         final List<URI> found = new ArrayList<>();
@@ -393,7 +399,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
                 .getResultList());
         assertFalse(snapshots.isEmpty());
 
-        final List<SkosCollectionDto> result = sut.findAll(null, PAGEABLE_ALL).getContent();
+        final List<SkosCollectionDto> result =
+                sut.findAll(null, Constants.DEFAULT_PAGE_SPEC).getContent();
 
         assertThat(identifiers(result))
                 .contains(unorderedCollection.getUri(), orderedCollection.getUri())
@@ -808,7 +815,7 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final List<Term> additionalTerms = termsWithLabels(vocabulary, "Echo", "Foxtrot");
         transactional(() -> additionalTerms.forEach(t -> em.persist(t, vocabularyDescriptor)));
 
-        final Page<TypeAwareEntity> result = findNonMembers(orderedCollection, vocabulary, PAGEABLE_ALL);
+        final Page<TypeAwareEntity> result = findNonMembers(orderedCollection, vocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         final List<URI> expectedAddableMembers = Stream.of(
                         Set.of(unorderedCollection.getUri()),
@@ -823,7 +830,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findNonMembersExcludesMembersOfUnorderedCollection() {
-        final List<URI> result = findAddMemberOptionIdentifiers(unorderedCollection, vocabulary, PAGEABLE_ALL);
+        final List<URI> result =
+                findAddMemberOptionIdentifiers(unorderedCollection, vocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertThat(result).doesNotContainAnyElementsOf(unorderedCollection.getMembers());
         assertTrue(result.containsAll(orderedCollection.getMembers()));
@@ -831,7 +839,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findNonMembersExcludesMembersOfOrderedCollection() {
-        final List<URI> result = findAddMemberOptionIdentifiers(orderedCollection, vocabulary, PAGEABLE_ALL);
+        final List<URI> result =
+                findAddMemberOptionIdentifiers(orderedCollection, vocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertThat(result).doesNotContainAnyElementsOf(orderedCollection.getMembers());
         assertTrue(result.containsAll(unorderedCollection.getMembers()));
@@ -839,7 +848,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findNonMembersExcludesCollectionItself() {
-        final List<URI> result = findAddMemberOptionIdentifiers(unorderedCollection, vocabulary, PAGEABLE_ALL);
+        final List<URI> result =
+                findAddMemberOptionIdentifiers(unorderedCollection, vocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertThat(result).doesNotContain(unorderedCollection.getUri()).contains(orderedCollection.getUri());
     }
@@ -849,7 +859,7 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final TermCollection nested = Generator.generateTermCollection(vocabulary, List.of());
         final TermCollection collection = persistUnorderedCollection(List.of(nested));
 
-        final List<URI> result = findAddMemberOptionIdentifiers(collection, vocabulary, PAGEABLE_ALL);
+        final List<URI> result = findAddMemberOptionIdentifiers(collection, vocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertThat(result)
                 .doesNotContain(nested.getUri())
@@ -862,7 +872,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final List<Term> terms = termsWithLabels(anotherVocabulary, "Alpha", "Bravo", "Charlie", "Delta");
         final TermCollection collection = persistVocabularyWithEmptyCollection(anotherVocabulary, terms.reversed());
 
-        final List<URI> result = findAddMemberOptionIdentifiers(collection, anotherVocabulary, PAGEABLE_ALL);
+        final List<URI> result =
+                findAddMemberOptionIdentifiers(collection, anotherVocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertEquals(identifiers(terms), result);
     }
@@ -895,7 +906,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final TermCollection collection =
                 persistVocabularyWithEmptyCollection(anotherVocabulary, List.of(bravo, zulu, alpha, yankee));
 
-        final List<URI> result = findAddMemberOptionIdentifiers(collection, anotherVocabulary, PAGEABLE_ALL);
+        final List<URI> result =
+                findAddMemberOptionIdentifiers(collection, anotherVocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertEquals(identifiers(List.of(yankee, zulu, alpha, bravo)), result);
     }
@@ -917,15 +929,17 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final TermCollection collection =
                 persistVocabularyWithEmptyCollection(anotherVocabulary, List.of(second, first));
 
-        final List<URI> result = findAddMemberOptionIdentifiers(collection, anotherVocabulary, PAGEABLE_ALL);
+        final List<URI> result =
+                findAddMemberOptionIdentifiers(collection, anotherVocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertEquals(identifiers(List.of(first, second)), result);
     }
 
     @Test
     void findNonMembersReturnsEntitiesWithResolvedTypes() {
-        final List<TypeAwareEntity> result =
-                findNonMembers(unorderedCollection, vocabulary, PAGEABLE_ALL).getContent();
+        final List<TypeAwareEntity> result = findNonMembers(
+                        unorderedCollection, vocabulary, Constants.DEFAULT_PAGE_SPEC)
+                .getContent();
 
         assertEquals(membersNotInUnorderedCollection(), new HashSet<>(identifiers(result)));
         result.forEach(e -> {
@@ -982,7 +996,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         unorderedCollection.getMembers().addAll(membersNotInUnorderedCollection());
         transactional(() -> sut.update(unorderedCollection, vocabulary));
 
-        final Page<TypeAwareEntity> result = findNonMembers(unorderedCollection, vocabulary, PAGEABLE_ALL);
+        final Page<TypeAwareEntity> result =
+                findNonMembers(unorderedCollection, vocabulary, Constants.DEFAULT_PAGE_SPEC);
 
         assertTrue(result.isEmpty());
         assertEquals(0, result.getTotalElements());
@@ -999,7 +1014,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
                 Stream.concat(terms.stream(), Stream.of(streetCollection, parkCollection))
                         .toList());
 
-        final Page<TypeAwareEntity> result = findNonMembers(collection, anotherVocabulary, "street", PAGEABLE_ALL);
+        final Page<TypeAwareEntity> result =
+                findNonMembers(collection, anotherVocabulary, "street", Constants.DEFAULT_PAGE_SPEC);
 
         assertEquals(
                 identifiers(List.of(streetCollection, terms.get(0), terms.get(1))), identifiers(result.getContent()));
@@ -1011,7 +1027,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final List<Term> terms = termsWithLabels(anotherVocabulary, "Alpha", "ALPHABET", "Bravo");
         final TermCollection collection = persistVocabularyWithEmptyCollection(anotherVocabulary, terms);
 
-        final Page<TypeAwareEntity> result = findNonMembers(collection, anotherVocabulary, "aLpHa", PAGEABLE_ALL);
+        final Page<TypeAwareEntity> result =
+                findNonMembers(collection, anotherVocabulary, "aLpHa", Constants.DEFAULT_PAGE_SPEC);
 
         // alpha and alphabet
         assertEquals(identifiers(terms.subList(0, 2)), identifiers(result.getContent()));
@@ -1033,7 +1050,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
         final TermCollection collection =
                 persistVocabularyWithEmptyCollection(anotherVocabulary, List.of(matching, nonMatching));
 
-        final Page<TypeAwareEntity> result = findNonMembers(collection, anotherVocabulary, "street", PAGEABLE_ALL);
+        final Page<TypeAwareEntity> result =
+                findNonMembers(collection, anotherVocabulary, "street", Constants.DEFAULT_PAGE_SPEC);
 
         assertEquals(identifiers(List.of(matching)), identifiers(result.getContent()));
     }
@@ -1054,7 +1072,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findNonMembersReturnsAllOptionsWhenSearchStringIsEmpty() {
-        final Page<TypeAwareEntity> result = findNonMembers(unorderedCollection, vocabulary, "", PAGEABLE_ALL);
+        final Page<TypeAwareEntity> result =
+                findNonMembers(unorderedCollection, vocabulary, "", Constants.DEFAULT_PAGE_SPEC);
 
         assertEquals(membersNotInUnorderedCollection(), new HashSet<>(identifiers(result.getContent())));
         assertEquals(membersNotInUnorderedCollection().size(), result.getTotalElements());
@@ -1062,8 +1081,8 @@ class SkosCollectionDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findNonMembersReturnsEmptyPageWhenNoLabelContainsSearchString() {
-        final Page<TypeAwareEntity> result =
-                findNonMembers(unorderedCollection, vocabulary, "no label contains this string", PAGEABLE_ALL);
+        final Page<TypeAwareEntity> result = findNonMembers(
+                unorderedCollection, vocabulary, "no label contains this string", Constants.DEFAULT_PAGE_SPEC);
 
         assertTrue(result.isEmpty());
         assertEquals(0, result.getTotalElements());
