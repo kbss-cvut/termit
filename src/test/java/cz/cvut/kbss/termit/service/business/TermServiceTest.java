@@ -260,7 +260,7 @@ class TermServiceTest {
         final Term parent = generateTermWithId();
         configuration.getPersistence().setLanguage("en");
         final List<TermDto> children = IntStream.range(0, 5)
-                .mapToObj(i -> new TermDto(Generator.generateTermWithId()))
+                .mapToObj(_ -> new TermDto(Generator.generateTermWithId()))
                 .toList();
         when(termRepositoryService.findSubTerms(parent)).thenReturn(children);
         parent.setSubTerms(children.stream().map(TermInfo::new).collect(Collectors.toSet()));
@@ -548,7 +548,7 @@ class TermServiceTest {
                         null,
                         cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
                 .collect(Collectors.toList());
-        final RdfsResource terminalState = states.get(states.size() - 1);
+        final RdfsResource terminalState = states.getLast();
         terminalState.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_terminal_term_state);
         assertThat(term.getSubTerms().size(), lessThan(Generator.TERM_STATES.length));
         final Iterator<TermInfo> it = term.getSubTerms().iterator();
@@ -572,7 +572,7 @@ class TermServiceTest {
                         null,
                         cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
                 .collect(Collectors.toList());
-        final RdfsResource terminalState = states.get(states.size() - 1);
+        final RdfsResource terminalState = states.getLast();
         terminalState.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_terminal_term_state);
         when(languageService.getTermStates()).thenReturn(states);
         assertThrows(InvalidTermStateException.class, () -> sut.setState(term, terminalState.getUri()));
@@ -754,7 +754,7 @@ class TermServiceTest {
                         null,
                         cz.cvut.kbss.termit.util.Vocabulary.s_c_term_state))
                 .collect(Collectors.toList());
-        final RdfsResource terminalState = states.get(states.size() - 1);
+        final RdfsResource terminalState = states.getLast();
         terminalState.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_terminal_term_state);
         assertThat(term.getSubTerms().size(), lessThan(Generator.TERM_STATES.length));
         final Iterator<TermInfo> it = term.getSubTerms().iterator();
@@ -885,18 +885,18 @@ class TermServiceTest {
                 Arguments.of(
                         new TermSelectionParams(true, false, true, false, Constants.DEFAULT_PAGE_SPEC),
                         (BiConsumer<TermRepositoryService, Vocabulary>)
-                                (repositoryService, vocabulary) -> verify(repositoryService)
+                                (repositoryService, _) -> verify(repositoryService)
                                         .findAllFlatInVocabularies(
                                                 anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC), eq(List.of()))),
                 Arguments.of(
                         new TermSelectionParams(false, false, false, true, Constants.DEFAULT_PAGE_SPEC),
                         (BiConsumer<TermRepositoryService, Vocabulary>)
-                                (repositoryService, vocabulary) -> verify(repositoryService)
+                                (repositoryService, _) -> verify(repositoryService)
                                         .findAllInVocabularies(anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
                 Arguments.of(
                         new TermSelectionParams(true, false, false, true, Constants.DEFAULT_PAGE_SPEC),
                         (BiConsumer<TermRepositoryService, Vocabulary>)
-                                (repositoryService, vocabulary) -> verify(repositoryService)
+                                (repositoryService, _) -> verify(repositoryService)
                                         .findAllFlatInVocabularies(
                                                 anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC), eq(List.of()))));
     }
@@ -929,19 +929,19 @@ class TermServiceTest {
                 Arguments.of(
                         new TermSelectionParams(true, false, true, false, Constants.DEFAULT_PAGE_SPEC),
                         (TriConsumer<TermRepositoryService, String, Vocabulary>)
-                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                (repositoryService, searchString, _) -> verify(repositoryService)
                                         .findAllFlatInVocabularies(
                                                 eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
                 Arguments.of(
                         new TermSelectionParams(false, false, false, true, Constants.DEFAULT_PAGE_SPEC),
                         (TriConsumer<TermRepositoryService, String, Vocabulary>)
-                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                (repositoryService, searchString, _) -> verify(repositoryService)
                                         .findAllInVocabularies(
                                                 eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))),
                 Arguments.of(
                         new TermSelectionParams(true, false, false, true, Constants.DEFAULT_PAGE_SPEC),
                         (TriConsumer<TermRepositoryService, String, Vocabulary>)
-                                (repositoryService, searchString, vocabulary) -> verify(repositoryService)
+                                (repositoryService, searchString, _) -> verify(repositoryService)
                                         .findAllFlatInVocabularies(
                                                 eq(searchString), anyCollection(), eq(Constants.DEFAULT_PAGE_SPEC))));
     }

@@ -127,7 +127,7 @@ class VocabularyControllerTest extends BaseControllerTestRunner {
     @Test
     void getAllReturnsAllExistingVocabularies() throws Exception {
         final List<VocabularyDto> vocabularies = IntStream.range(0, 5)
-                .mapToObj(i -> Environment.getDtoMapper().vocabularyToVocabularyDto(generateVocabulary()))
+                .mapToObj(_ -> Environment.getDtoMapper().vocabularyToVocabularyDto(generateVocabulary()))
                 .collect(Collectors.toList());
         when(serviceMock.findAll()).thenReturn(vocabularies);
 
@@ -429,7 +429,7 @@ class VocabularyControllerTest extends BaseControllerTestRunner {
         when(idResolverMock.resolveIdentifier(configMock.getNamespace().getVocabulary(), FRAGMENT))
                 .thenReturn(VOCABULARY_URI);
         final Set<URI> imports =
-                IntStream.range(0, 5).mapToObj(i -> Generator.generateUri()).collect(Collectors.toSet());
+                IntStream.range(0, 5).mapToObj(_ -> Generator.generateUri()).collect(Collectors.toSet());
         when(serviceMock.getReference(VOCABULARY_URI)).thenReturn(vocabulary);
         when(serviceMock.getTransitivelyImportedVocabularies(vocabulary)).thenReturn(imports);
 
@@ -618,7 +618,7 @@ class VocabularyControllerTest extends BaseControllerTestRunner {
     void addAccessControlRecordsAddsRecordsToVocabularyViaService() throws Exception {
         final Vocabulary vocabulary = generateVocabularyAndInitReferenceResolution();
         final AccessControlRecord<?> toAdd =
-                Generator.generateAccessControlRecords().get(0);
+                Generator.generateAccessControlRecords().getFirst();
         toAdd.setUri(null);
 
         // Explicitly use type reference to force Jackson to serialize the records with type info
@@ -636,7 +636,7 @@ class VocabularyControllerTest extends BaseControllerTestRunner {
     void removeAccessControlRecordRemovesRecordFromVocabularyViaService() throws Exception {
         final Vocabulary vocabulary = generateVocabularyAndInitReferenceResolution();
         final AccessControlRecord<?> toRemove =
-                Generator.generateAccessControlRecords().get(0);
+                Generator.generateAccessControlRecords().getFirst();
 
         // Explicitly use type reference to force Jackson to serialize the records with type info
         mockMvc.perform(delete(PATH + "/" + FRAGMENT + "/acl/records")
@@ -738,7 +738,7 @@ class VocabularyControllerTest extends BaseControllerTestRunner {
         final Vocabulary vocabulary = generateVocabularyAndInitReferenceResolution();
         final Term term = Generator.generateTermWithId();
         final List<AbstractChangeRecord> changeRecords = IntStream.range(0, 5)
-                .mapToObj(i -> Generator.generateChangeRecords(term, user))
+                .mapToObj(_ -> Generator.generateChangeRecords(term, user))
                 .flatMap(List::stream)
                 .toList();
         final ChangeRecordFilterDto filter = new ChangeRecordFilterDto();
