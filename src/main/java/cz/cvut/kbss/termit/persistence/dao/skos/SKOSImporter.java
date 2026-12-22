@@ -41,7 +41,6 @@ import org.eclipse.rdf4j.model.Model;
 import org.eclipse.rdf4j.model.Resource;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.Value;
-import org.eclipse.rdf4j.model.impl.LinkedHashModel;
 import org.eclipse.rdf4j.model.util.Models;
 import org.eclipse.rdf4j.model.util.Values;
 import org.eclipse.rdf4j.model.vocabulary.DCTERMS;
@@ -49,11 +48,10 @@ import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.SHACL;
 import org.eclipse.rdf4j.model.vocabulary.SKOS;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
+import org.eclipse.rdf4j.repository.RepositoryResult;
 import org.eclipse.rdf4j.repository.sail.SailRepository;
 import org.eclipse.rdf4j.rio.RDFFormat;
-import org.eclipse.rdf4j.rio.RDFParser;
 import org.eclipse.rdf4j.rio.Rio;
-import org.eclipse.rdf4j.rio.helpers.StatementCollector;
 import org.eclipse.rdf4j.sail.memory.MemoryStore;
 import org.eclipse.rdf4j.sail.shacl.ShaclValidator;
 import org.eclipse.rdf4j.sail.shacl.results.ValidationReport;
@@ -71,12 +69,13 @@ import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static cz.cvut.kbss.termit.util.Utils.getUniqueIriFromBase;
@@ -102,13 +101,9 @@ public class SKOSImporter implements VocabularyImporter {
 
     private final EntityManager em;
 
-    private final Model model = new LinkedHashModel();
-    private final Model mappingStatements = new LinkedHashModel();
     private final ShaclValidator.ValidatorWithShapes shaclValidator;
 
     private final SkosCollectionDao skosCollectionDao;
-
-    private IRI vocabularyIri;
 
     @Autowired
     public SKOSImporter(
@@ -153,63 +148,60 @@ public class SKOSImporter implements VocabularyImporter {
         }
         LOG.debug("Vocabulary import started.");
         final long startTime = System.currentTimeMillis();
-        parseDataFromStreams(mediaType, inputStreams);
-        validateImportData(model);
-
-        this.vocabularyIri = resolveVocabularyIriFromImportedData();
-        LOG.trace("Importing vocabulary {}.", this.vocabularyIri);
-        removeTopConceptOfAssertions();
-        insertHasTopConceptAssertions();
-        removeSelfReferences();
-
-        validateVocabularyIriCompatibility(providedVocabularyIri);
-
-        final Vocabulary vocabulary = createVocabulary(rename, providedVocabularyIri);
-        ensureConceptIrisAreCompatibleWithTermIt(vocabulary);
-        extractSkosMappingStatements();
-
-        if (providedVocabularyIri == null) {
-            LOG.trace("New vocabulary {}.", vocabulary.getUri());
-            ensureUniqueness(vocabulary);
-        } else {
-            clearVocabulary(vocabulary);
-        }
-        em.flush();
-        em.clear();
-
-        prePersist.accept(vocabulary);
-        vocabularyDao.persist(vocabulary);
-        addDataIntoRepository(vocabulary.getUri());
-        notifyReferencingTerms();
-        pruneDuplicateSymmetricRelationships();
-        LOG.debug("Vocabulary import successfully finished.");
-        final long endTime = System.currentTimeMillis();
-        LOG.trace("Import of vocabulary {} took {} ms.", vocabulary.getUri(), endTime - startTime);
-        return vocabulary;
-    }
-
-    private void validateImportData(Model importData) {
-        LOG.trace("Validating imported data shape.");
-        // This duplicates the data for the purpose of validation. Unify to a MemoryStore and rewrite the whole importer
-        // if necessary
         final MemoryStore store = new MemoryStore();
         final SailRepository repository = new SailRepository(store);
-        try {
-            try (RepositoryConnection connection = repository.getConnection()) {
-                connection.add(importData);
+        try (RepositoryConnection data = repository.getConnection()) {
+            data.begin();
+            parseDataFromStreams(data, mediaType, inputStreams);
+            data.commit();
+            validateImportData(store);
+
+            final IRI vocabularyIri = resolveVocabularyIriFromImportedData(data);
+            LOG.trace("Importing vocabulary {}.", vocabularyIri);
+            data.begin();
+            removeTopConceptOfAssertions(data);
+            insertHasTopConceptAssertions(data, vocabularyIri);
+            removeSelfReferences(data);
+            validateVocabularyIriCompatibility(vocabularyIri, providedVocabularyIri);
+
+            final Vocabulary vocabulary = createVocabulary(data, vocabularyIri, rename, providedVocabularyIri);
+            ensureConceptIrisAreCompatibleWithTermIt(data, vocabulary);
+            data.commit();
+
+            if (providedVocabularyIri == null) {
+                LOG.trace("New vocabulary {}.", vocabulary.getUri());
+                ensureUniqueness(vocabulary);
+            } else {
+                clearVocabulary(vocabulary);
             }
-            final ValidationReport report = shaclValidator.validate(store);
-            if (!report.conforms()) {
-                final Model results = report.asModel();
-                final List<ValidationResult> violations =
-                        results.filter(report.getId(), SHACL.RESULT, null).objects().stream()
-                                .map(result -> toValidationResult((Resource) result, results))
-                                .toList();
-                LOG.error("Validation of SKOS import data failed. Found {} violations.", violations.size());
-                throw new ShaclValidationException(violations);
-            }
+            em.flush();
+            em.clear();
+
+            prePersist.accept(vocabulary);
+            vocabularyDao.persist(vocabulary);
+            addDataIntoRepository(data, vocabulary.getUri());
+            notifyReferencingTerms(data);
+            pruneDuplicateSymmetricRelationships();
+            LOG.debug("Vocabulary import successfully finished.");
+            LOG.trace(
+                    "Import of vocabulary {} took {} ms.", vocabulary.getUri(), System.currentTimeMillis() - startTime);
+            return vocabulary;
         } finally {
             repository.shutDown();
+        }
+    }
+
+    private void validateImportData(MemoryStore store) {
+        LOG.trace("Validating imported data shape.");
+        final ValidationReport report = shaclValidator.validate(store);
+        if (!report.conforms()) {
+            final Model results = report.asModel();
+            final List<ValidationResult> violations =
+                    results.filter(report.getId(), SHACL.RESULT, null).objects().stream()
+                            .map(result -> toValidationResult((Resource) result, results))
+                            .toList();
+            LOG.error("Validation of SKOS import data failed. Found {} violations.", violations.size());
+            throw new ShaclValidationException(violations);
         }
     }
 
@@ -234,7 +226,7 @@ public class SKOSImporter implements VocabularyImporter {
                 .orElse(null);
     }
 
-    private void validateVocabularyIriCompatibility(URI providedVocabularyUri) {
+    private static void validateVocabularyIriCompatibility(IRI vocabularyIri, URI providedVocabularyUri) {
         if (providedVocabularyUri != null
                 && !Objects.equals(vocabularyIri.stringValue(), providedVocabularyUri.toString())) {
             throw new IllegalArgumentException(
@@ -259,66 +251,84 @@ public class SKOSImporter implements VocabularyImporter {
         });
     }
 
-    private void ensureConceptIrisAreCompatibleWithTermIt(Vocabulary vocabulary) {
+    private static void ensureConceptIrisAreCompatibleWithTermIt(RepositoryConnection data, Vocabulary vocabulary) {
         final String ns = vocabulary.getPreferredNamespaceUri();
         final char separator = ns.charAt(ns.length() - 1);
-        final Statement[] statements =
-                model.filter(null, RDF.TYPE, SKOS.CONCEPT).toArray(new Statement[] {});
-        for (final Statement c : statements) {
-            if (c.getSubject().stringValue().contains(ns)) {
+        for (Resource term : conceptSubjects(data, SKOS.CONCEPT)) {
+            final String original = term.stringValue();
+            if (original.contains(ns)) {
                 continue;
             }
-            final String sIri = c.getSubject().stringValue();
-            final int lastSeparator = sIri.lastIndexOf(separator);
-            final String newIri = ns + sIri.substring(lastSeparator + 1);
-            Utils.changeIri(c.getSubject().stringValue(), newIri, model);
+            final IRI replacement = Values.iri(ns + original.substring(original.lastIndexOf(separator) + 1));
+            rewriteIris(data, value -> original.equals(value.stringValue()) ? replacement : value);
         }
     }
 
-    private void parseDataFromStreams(String mediaType, InputStream... inputStreams) {
+    private static void rewriteIris(RepositoryConnection data, UnaryOperator<Value> rewrite) {
+        final List<Statement> originals = new ArrayList<>();
+        final List<Statement> replacements = new ArrayList<>();
+        try (RepositoryResult<Statement> statements = data.getStatements(null, null, null, false)) {
+            for (Statement statement : statements) {
+                final Resource oldSubject = statement.getSubject();
+                final Resource subject = oldSubject.isIRI() ? (Resource) rewrite.apply(oldSubject) : oldSubject;
+                final IRI predicate = (IRI) rewrite.apply(statement.getPredicate());
+                final Value object = rewrite.apply(statement.getObject());
+                if (subject != oldSubject || predicate != statement.getPredicate() || object != statement.getObject()) {
+                    originals.add(statement);
+                    replacements.add(
+                            data.getValueFactory().createStatement(subject, predicate, object, statement.getContext()));
+                }
+            }
+        }
+        originals.forEach(statement -> data.remove(statement, statement.getContext()));
+        data.add(replacements);
+    }
+
+    private void parseDataFromStreams(RepositoryConnection data, String mediaType, InputStream... inputStreams) {
         LOG.trace("Reading data for import.");
         final RDFFormat rdfFormat = Rio.getParserFormatForMIMEType(mediaType)
                 .orElseThrow(
                         () -> new UnsupportedImportMediaTypeException("Media type '" + mediaType + "' not supported."));
-        final RDFParser p = Rio.createParser(rdfFormat);
-        final StatementCollector collector = new StatementCollector(model);
-        p.setRDFHandler(collector);
-        for (InputStream is : inputStreams) {
+        for (InputStream stream : inputStreams) {
+            if (stream == null) {
+                throw new IllegalArgumentException("No input provided for importing vocabulary.");
+            }
             try {
-                p.parse(is, "");
+                data.add(stream, "", rdfFormat);
             } catch (IOException e) {
                 throw new VocabularyImportException("Unable to parse data for import.");
             }
         }
     }
 
-    private IRI resolveVocabularyIriFromImportedData() {
-        final Set<Resource> glossaryRes =
-                model.filter(null, RDF.TYPE, SKOS.CONCEPT_SCHEME).subjects();
-        if (glossaryRes.size() == 1) {
-            final Resource glossary = glossaryRes.iterator().next();
-            if (glossary.isIRI()) {
-                return (IRI) glossary;
-            } else {
-                throw new VocabularyImportException("Blank node skos:ConceptScheme not supported.");
-            }
-        } else {
-            throw new VocabularyImportException("No unique skos:ConceptScheme found in the provided data.");
+    private static List<Resource> conceptSubjects(RepositoryConnection data, IRI type) {
+        try (RepositoryResult<Statement> statements = data.getStatements(null, RDF.TYPE, type, false)) {
+            return statements.stream().map(Statement::getSubject).distinct().toList();
         }
     }
 
-    private String resolveVocabularyNamespaceFromData() {
-        final Optional<String> ns =
-                model
-                        .filter(null, Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri), null)
-                        .stream()
-                        .map(s -> s.getObject().stringValue())
-                        .findFirst();
+    private IRI resolveVocabularyIriFromImportedData(RepositoryConnection data) {
+        final List<Resource> schemes = conceptSubjects(data, SKOS.CONCEPT_SCHEME);
+        if (schemes.size() != 1) {
+            throw new VocabularyImportException("No unique skos:ConceptScheme found in the provided data.");
+        }
+        if (schemes.getFirst() instanceof IRI iri) {
+            return iri;
+        }
+        throw new VocabularyImportException("Blank node skos:ConceptScheme not supported.");
+    }
+
+    private String resolveVocabularyNamespaceFromData(RepositoryConnection data) {
+        final IRI namespaceProperty = Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri);
+        final Optional<String> ns;
+        try (RepositoryResult<Statement> statements = data.getStatements(null, namespaceProperty, null, false)) {
+            ns = statements.stream().map(s -> s.getObject().stringValue()).findFirst();
+        }
         ns.ifPresent(s -> LOG.trace("Found explicit preferred namespace URI: {}", s));
         return IdentifierResolver.ensureNamespaceSeparatorTermination(ns.orElseGet(() -> {
             final String result =
-                    Utils.extractVocabularyNamespaceFromTermIris(model.filter(null, RDF.TYPE, SKOS.CONCEPT).stream()
-                            .map(s -> s.getSubject().stringValue())
+                    Utils.extractVocabularyNamespaceFromTermIris(conceptSubjects(data, SKOS.CONCEPT).stream()
+                            .map(Resource::stringValue)
                             .collect(Collectors.toSet()));
             LOG.trace("Extracted namespace {} from term identifiers.", result);
             return result;
@@ -332,195 +342,139 @@ public class SKOSImporter implements VocabularyImporter {
         return str;
     }
 
-    private void removeTopConceptOfAssertions() {
-        LOG.trace("Removing explicit skos:topConceptOf statements.");
-        model.remove(null, SKOS.TOP_CONCEPT_OF, null);
+    private static void removeTopConceptOfAssertions(RepositoryConnection data) {
+        data.remove((Resource) null, SKOS.TOP_CONCEPT_OF, null);
     }
 
-    private void insertHasTopConceptAssertions() {
+    private static void insertHasTopConceptAssertions(RepositoryConnection data, IRI vocabularyIri) {
         LOG.trace("Generating skos:hasTopConcept assertions.");
-        final List<Resource> terms = model.filter(null, RDF.TYPE, SKOS.CONCEPT).stream()
-                .map(Statement::getSubject)
-                .toList();
-        terms.forEach(t -> {
-            final List<Value> broader = model.filter(t, SKOS.BROADER, null).stream()
-                    .map(Statement::getObject)
-                    .toList();
-            final boolean hasBroader =
-                    broader.stream().anyMatch(p -> model.contains((Resource) p, RDF.TYPE, SKOS.CONCEPT));
-            final List<Value> narrower = model.filter(null, SKOS.NARROWER, t).stream()
-                    .map(Statement::getObject)
-                    .toList();
-            final boolean isNarrower =
-                    narrower.stream().anyMatch(p -> model.contains((Resource) p, RDF.TYPE, SKOS.CONCEPT));
-            if (!hasBroader && !isNarrower) {
-                model.add(vocabularyIri, SKOS.HAS_TOP_CONCEPT, t);
+        for (Resource term : conceptSubjects(data, SKOS.CONCEPT)) {
+            final boolean hasBroader;
+            final boolean isNarrower;
+            try (RepositoryResult<Statement> broader = data.getStatements(term, SKOS.BROADER, null, false);
+                    RepositoryResult<Statement> narrower = data.getStatements(null, SKOS.NARROWER, term, false)) {
+                hasBroader = broader.stream()
+                        .anyMatch(statement ->
+                                data.hasStatement((Resource) statement.getObject(), RDF.TYPE, SKOS.CONCEPT, false));
+                isNarrower = narrower.stream()
+                        .anyMatch(statement ->
+                                data.hasStatement((Resource) statement.getObject(), RDF.TYPE, SKOS.CONCEPT, false));
             }
-        });
+            if (!hasBroader && !isNarrower) {
+                data.add(vocabularyIri, SKOS.HAS_TOP_CONCEPT, term);
+            }
+        }
     }
 
-    private void removeSelfReferences() {
+    private static void removeSelfReferences(RepositoryConnection data) {
         LOG.trace("Removing self-referencing SKOS relationship statements.");
-        final List<Resource> terms = model.filter(null, RDF.TYPE, SKOS.CONCEPT).stream()
-                .map(Statement::getSubject)
-                .toList();
-        terms.forEach(t -> {
-            model.remove(t, SKOS.RELATED, t);
-            model.remove(t, SKOS.EXACT_MATCH, t);
-            model.remove(t, SKOS.RELATED_MATCH, t);
-            model.remove(t, SKOS.BROADER, t);
-        });
+        for (Resource term : conceptSubjects(data, SKOS.CONCEPT)) {
+            data.remove(term, SKOS.RELATED, term);
+            data.remove(term, SKOS.EXACT_MATCH, term);
+            data.remove(term, SKOS.RELATED_MATCH, term);
+            data.remove(term, SKOS.BROADER, term);
+        }
     }
 
-    /** Extracts SKOS mapping property statements from the imported model into a separate one for later processing. */
-    private void extractSkosMappingStatements() {
-        INFERABLE_MAPPING_PROPERTIES.stream()
-                .flatMap(prop -> model.filter(null, prop, null).stream())
-                .forEach(mappingStatements::add);
-    }
-
-    private void addDataIntoRepository(URI vocabularyIri) {
+    private void addDataIntoRepository(RepositoryConnection data, URI vocabularyIri) {
         final RepositoryConnection conn = em.unwrap(RepositoryConnection.class);
         assert conn.isActive();
         final IRI targetContext = conn.getValueFactory().createIRI(vocabularyIri.toString());
         LOG.debug("Importing vocabulary into context <{}>.", targetContext);
-        conn.add(model, targetContext);
+        try (RepositoryResult<Statement> statements = data.getStatements(null, null, null, false)) {
+            conn.add(statements, targetContext);
+        }
     }
 
-    private Vocabulary createVocabulary(boolean rename, URI providedVocabularyUri) {
-        URI newVocabularyIri;
-        if (providedVocabularyUri == null) {
-            newVocabularyIri = URI.create(getFreshVocabularyIri(rename, vocabularyIri.stringValue()));
-            this.vocabularyIri = Values.iri(newVocabularyIri.toString());
-        } else {
-            newVocabularyIri = URI.create(vocabularyIri.stringValue());
-        }
+    private Vocabulary createVocabulary(
+            RepositoryConnection data, IRI vocabularyIri, boolean rename, URI providedVocabularyIri) {
+        final IRI newVocabularyIri = providedVocabularyIri == null
+                ? Values.iri(getFreshVocabularyIri(data, rename, vocabularyIri.stringValue()))
+                : vocabularyIri;
         final Vocabulary vocabulary = new Vocabulary();
-        vocabulary.setUri(newVocabularyIri);
+        vocabulary.setUri(URI.create(newVocabularyIri.stringValue()));
 
-        setVocabularyPrimaryLanguage(vocabulary);
-        setVocabularyLabel(vocabulary);
-        setVocabularyDescription(vocabulary);
-        setVocabularyNamespaceInfoFromData(vocabulary);
+        vocabulary.setPrimaryLanguage(resolvePrimaryLanguage(data, newVocabularyIri));
+        vocabulary.setLabel(readTranslations(data, newVocabularyIri, DCTERMS.TITLE, vocabulary.getPrimaryLanguage()));
+        vocabulary.setDescription(
+                readTranslations(data, newVocabularyIri, DCTERMS.DESCRIPTION, vocabulary.getPrimaryLanguage()));
+        setVocabularyNamespaceInfoFromData(data, vocabulary);
         return vocabulary;
     }
 
-    private void setVocabularyPrimaryLanguage(Vocabulary vocabulary) {
-        boolean languageSet = handleVocabularyLiteralStringProperty(vocabulary::setPrimaryLanguage);
-        if (!languageSet) {
-            AtomicReference<MultilingualString> labelRef = new AtomicReference<>();
-            handleStringStringProperty(
-                    vocabularyIri,
-                    DCTERMS.TITLE,
-                    labelRef::set,
-                    config.getPersistence().getLanguage());
-            MultilingualString label = labelRef.get();
-            if (label == null
-                    || label.isEmpty()
-                    || label.contains(config.getPersistence().getLanguage())) {
-                vocabulary.setPrimaryLanguage(config.getPersistence().getLanguage());
-            } else {
-                vocabulary.setPrimaryLanguage(label.getLanguages().iterator().next());
+    private String resolvePrimaryLanguage(RepositoryConnection data, IRI vocabularyIri) {
+        try (RepositoryResult<Statement> statements =
+                data.getStatements(vocabularyIri, DCTERMS.LANGUAGE, null, false)) {
+            for (Statement statement : statements) {
+                if (statement.getObject() instanceof Literal literal) {
+                    return literal.getLabel();
+                }
             }
         }
+        final String defaultLanguage = config.getPersistence().getLanguage();
+        final MultilingualString title = readTranslations(data, vocabularyIri, DCTERMS.TITLE, defaultLanguage);
+        if (title.isEmpty() || title.contains(defaultLanguage)) {
+            return defaultLanguage;
+        }
+        return title.getLanguages().iterator().next();
     }
 
-    /**
-     * Looks up the language property in the vocabulary and/or glossary and sets it as the primary language. Looks up
-     * {@literal dcterms:language} in the glossary, loads the first value as string and passes it to the provided
-     * consumer.
-     *
-     * @param consumer Consumer to accept the literal string value if found
-     * @return true if the property was found and the consumer was called, false otherwise
-     */
-    private boolean handleVocabularyLiteralStringProperty(Consumer<String> consumer) {
-        final Set<Statement> values = model.filter(vocabularyIri, DCTERMS.LANGUAGE, null);
-        return values.stream()
-                .filter(s -> s.getObject().isLiteral())
-                .findFirst()
-                .map(s -> (Literal) s.getObject())
-                .map(Literal::getLabel)
-                .map(value -> {
-                    consumer.accept(value);
-                    return true;
-                })
-                .orElse(false);
-    }
-
-    private String getFreshVocabularyIri(boolean rename, String newVocabularyIriBase) {
-        String newVocabularyIri = stripTrailingSeparator(newVocabularyIriBase);
-        if (rename) {
-            newVocabularyIri = stripTrailingSeparator(
-                    getUniqueIriFromBase(newVocabularyIriBase, r -> vocabularyDao.find(URI.create(r))));
-            if (!newVocabularyIri.equals(newVocabularyIriBase)) {
-                Utils.changeNamespace(newVocabularyIriBase, newVocabularyIri, model);
-            }
+    private String getFreshVocabularyIri(RepositoryConnection data, boolean rename, String newVocabularyIriBase) {
+        if (!rename) {
+            return stripTrailingSeparator(newVocabularyIriBase);
+        }
+        final String newVocabularyIri = stripTrailingSeparator(
+                getUniqueIriFromBase(newVocabularyIriBase, r -> vocabularyDao.find(URI.create(r))));
+        if (!newVocabularyIri.equals(newVocabularyIriBase)) {
+            rewriteIris(
+                    data,
+                    value -> value.stringValue().startsWith(newVocabularyIriBase)
+                            ? Values.iri(value.stringValue().replaceFirst("^" + newVocabularyIriBase, newVocabularyIri))
+                            : value);
         }
         return newVocabularyIri;
     }
 
-    private void setVocabularyLabel(final Vocabulary vocabulary) {
-        handleStringStringProperty(vocabularyIri, DCTERMS.TITLE, vocabulary::setLabel, vocabulary.getPrimaryLanguage());
-    }
-
-    /**
-     * Looks up the specified subject's property value in the model and loads values as a multilingual string. If no
-     * property is found, an empty multilingual string is passed to the consumer.
-     *
-     * @param subject Subject to look up
-     * @param property Property to look up
-     * @param consumer Consumer to accept the multilingual string
-     * @param defaultLanguage The language to use when no language is specified in the string property
-     */
-    private boolean handleStringStringProperty(
-            IRI subject, IRI property, Consumer<MultilingualString> consumer, String defaultLanguage) {
-        final Set<Statement> values = model.filter(subject, property, null);
-        final MultilingualString mls = new MultilingualString();
-        values.stream().filter(s -> s.getObject().isLiteral()).forEach(s -> {
-            final Literal obj = (Literal) s.getObject();
-            mls.set(obj.getLanguage().orElse(defaultLanguage), obj.getLabel());
-        });
-        consumer.accept(mls);
-        return !mls.isEmpty();
-    }
-
-    private void setVocabularyDescription(Vocabulary vocabulary) {
-        final boolean found = handleStringStringProperty(
-                Values.iri(vocabulary.getUri().toString()),
-                DCTERMS.DESCRIPTION,
-                vocabulary::setDescription,
-                vocabulary.getPrimaryLanguage());
-        if (!found) {
-            handleStringStringProperty(
-                    vocabularyIri, DCTERMS.DESCRIPTION, vocabulary::setDescription, vocabulary.getPrimaryLanguage());
+    private MultilingualString readTranslations(
+            RepositoryConnection data, IRI subject, IRI property, String defaultLanguage) {
+        final MultilingualString translations = new MultilingualString();
+        try (RepositoryResult<Statement> statements = data.getStatements(subject, property, null, false)) {
+            for (Statement statement : statements) {
+                if (statement.getObject() instanceof Literal literal) {
+                    translations.set(literal.getLanguage().orElse(defaultLanguage), literal.getLabel());
+                }
+            }
         }
+        return translations;
     }
 
-    private void setVocabularyNamespaceInfoFromData(Vocabulary vocabulary) {
-        namespaceResolver.setVocabularyPreferredNamespace(vocabulary, resolveVocabularyNamespaceFromData());
-        // Remove namespace URI declaration from model, it will be added with Vocabulary
-        model.removeAll(
-                model.filter(null, Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri), null));
-        final Model prefixModel =
-                model.filter(null, Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespacePrefix), null);
-        if (!prefixModel.isEmpty()) {
-            final String prefix = prefixModel.iterator().next().getObject().stringValue();
-            LOG.trace("Found preferred namespace prefix: {}", prefix);
-            vocabulary.setPreferredNamespacePrefix(prefix);
-            model.removeAll(prefixModel);
+    private void setVocabularyNamespaceInfoFromData(RepositoryConnection data, Vocabulary vocabulary) {
+        namespaceResolver.setVocabularyPreferredNamespace(vocabulary, resolveVocabularyNamespaceFromData(data));
+        // The preferred namespace declarations will be persisted with the vocabulary metadata.
+        data.remove((Resource) null, Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespaceUri), null);
+        final IRI prefixProperty = Values.iri(cz.cvut.kbss.termit.util.Vocabulary.s_p_preferredNamespacePrefix);
+        try (RepositoryResult<Statement> statements = data.getStatements(null, prefixProperty, null, false)) {
+            if (statements.hasNext()) {
+                final String prefix = statements.next().getObject().stringValue();
+                LOG.trace("Found preferred namespace prefix: {}", prefix);
+                vocabulary.setPreferredNamespacePrefix(prefix);
+            }
         }
+        data.remove((Resource) null, prefixProperty, null);
     }
 
-    private void notifyReferencingTerms() {
-        mappingStatements.forEach(s -> {
-            final String property = s.getPredicate().stringValue();
-            final URI termUri = URI.create(s.getObject().stringValue());
-            eventPublisher.publishEvent(new TermReferencesUpdatedEvent(this, termUri, property));
-        });
-        model.filter(null, SKOS.BROAD_MATCH, null).forEach(s -> {
-            final URI termUri = URI.create(s.getObject().stringValue());
-            eventPublisher.publishEvent(new TermReferencesUpdatedEvent(this, termUri, SKOS.NARROWER.stringValue()));
-        });
+    private void notifyReferencingTerms(RepositoryConnection data) {
+        INFERABLE_MAPPING_PROPERTIES.forEach(property -> notifyReferencingTerms(data, property, property));
+        notifyReferencingTerms(data, SKOS.BROAD_MATCH, SKOS.NARROWER);
+    }
+
+    private void notifyReferencingTerms(RepositoryConnection data, IRI property, IRI eventProperty) {
+        try (RepositoryResult<Statement> statements = data.getStatements(null, property, null, false)) {
+            for (Statement statement : statements) {
+                final URI termUri = URI.create(statement.getObject().stringValue());
+                eventPublisher.publishEvent(new TermReferencesUpdatedEvent(this, termUri, eventProperty.stringValue()));
+            }
+        }
     }
 
     private void pruneDuplicateSymmetricRelationships() {
