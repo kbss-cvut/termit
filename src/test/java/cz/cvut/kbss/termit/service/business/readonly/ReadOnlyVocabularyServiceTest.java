@@ -61,7 +61,7 @@ class ReadOnlyVocabularyServiceTest {
     void findAllReturnsAllVocabulariesTransformedToReadOnlyVersions() {
         final List<VocabularyDto> vocabularies = IntStream.range(0, 5)
                 .mapToObj(
-                        i -> Environment.getDtoMapper().vocabularyToVocabularyDto(Generator.generateVocabularyWithId()))
+                        _ -> Environment.getDtoMapper().vocabularyToVocabularyDto(Generator.generateVocabularyWithId()))
                 .collect(Collectors.toList());
         when(vocabularyService.findAll()).thenReturn(vocabularies);
 
@@ -91,7 +91,7 @@ class ReadOnlyVocabularyServiceTest {
     void getTransitivelyImportedVocabulariesRetrievesImportedVocabulariesFromVocabularyService() {
         final ReadOnlyVocabulary voc = new ReadOnlyVocabulary(Generator.generateVocabularyWithId());
         final Set<URI> imports =
-                IntStream.range(0, 3).mapToObj(i -> Generator.generateUri()).collect(Collectors.toSet());
+                IntStream.range(0, 3).mapToObj(_ -> Generator.generateUri()).collect(Collectors.toSet());
         when(vocabularyService.getTransitivelyImportedVocabularies(any())).thenReturn(imports);
 
         final Collection<URI> result = sut.getTransitivelyImportedVocabularies(voc);
@@ -106,7 +106,7 @@ class ReadOnlyVocabularyServiceTest {
         final Vocabulary v = Generator.generateVocabularyWithId();
         final ReadOnlyVocabulary voc = new ReadOnlyVocabulary(v);
         final List<Snapshot> snapshots = IntStream.range(0, 3)
-                .mapToObj(i -> Generator.generateSnapshot(v))
+                .mapToObj(_ -> Generator.generateSnapshot(v))
                 .collect(Collectors.toList());
         when(vocabularyService.findSnapshots(v)).thenReturn(snapshots);
 

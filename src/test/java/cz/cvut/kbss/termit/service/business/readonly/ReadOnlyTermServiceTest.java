@@ -175,7 +175,7 @@ class ReadOnlyTermServiceTest {
 
     private static List<TermOccurrence> generateOccurrences(Term term, boolean of) {
         return IntStream.range(0, 5)
-                .mapToObj(i -> {
+                .mapToObj(_ -> {
                     final Term t = of ? term : Generator.generateTermWithId();
                     final Term target = of ? Generator.generateTermWithId() : term;
                     final TermOccurrence o = Generator.generateTermOccurrence(t, target, false);
@@ -200,7 +200,7 @@ class ReadOnlyTermServiceTest {
         final Term term = Generator.generateTermWithId();
         final ReadOnlyTerm asset = new ReadOnlyTerm(term);
         final List<Snapshot> snapshots = IntStream.range(0, 3)
-                .mapToObj(i -> Generator.generateSnapshot(term))
+                .mapToObj(_ -> Generator.generateSnapshot(term))
                 .collect(Collectors.toList());
         when(termService.findSnapshots(term)).thenReturn(snapshots);
 
