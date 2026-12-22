@@ -435,7 +435,7 @@ public class VocabularyService
 
         final Map<URI, List<AbstractTerm>> contextToTerms = new HashMap<>(allTerms.size());
         allTerms.forEach(t -> contextToTerms
-                .computeIfAbsent(contextMapper.getVocabularyContext(t.getVocabulary()), k -> new ArrayList<>())
+                .computeIfAbsent(contextMapper.getVocabularyContext(t.getVocabulary()), _ -> new ArrayList<>())
                 .add(t));
         termService.analyzeTermDefinitions(contextToTerms, vocabulary.getPrimaryLanguage());
     }
@@ -540,12 +540,14 @@ public class VocabularyService
      *
      * <p>The result may be the current version, in case there is no snapshot matching the instant.
      *
-     * @param asset Asset whose version to get
+     * @param assetId Asset whose version to get
      * @param at Instant at which the asset should be returned
      * @return Version of the asset valid at the specified instant
      */
-    public Vocabulary findVersionValidAt(Vocabulary asset, Instant at) {
-        return repositoryService.findVersionValidAt(asset, at);
+    public Vocabulary findVersionValidAt(URI assetId, Instant at) {
+        return repositoryService
+                .findVersionValidAt(assetId, at)
+                .orElseThrow(() -> new NotFoundException("No version valid at " + at + " exists."));
     }
 
     /**

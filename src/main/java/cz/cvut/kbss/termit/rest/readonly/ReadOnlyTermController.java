@@ -517,15 +517,16 @@ public class ReadOnlyTermController extends BaseController {
                             example = ApiDocConstants.DATETIME_EXAMPLE)
                     @RequestParam(name = "at", required = false)
                     Optional<String> at) {
-        final ReadOnlyTerm term = getById(localName, termLocalName, namespace, false, false);
-        return getTermSnapshots(at, term);
+        final URI termUri = getTermUri(localName, termLocalName, namespace);
+        return getTermSnapshots(at, termUri);
     }
 
-    private ResponseEntity<?> getTermSnapshots(Optional<String> at, ReadOnlyTerm term) {
+    private ResponseEntity<?> getTermSnapshots(Optional<String> at, URI termId) {
         if (at.isPresent()) {
             final Instant instant = RestUtils.parseTimestamp(at.get());
-            return ResponseEntity.ok(termService.findVersionValidAt(term, instant));
+            return ResponseEntity.ok(termService.findVersionValidAt(termId, instant));
         }
+        final ReadOnlyTerm term = getById(termId, false, false);
         return ResponseEntity.ok(termService.findSnapshots(term));
     }
 
@@ -555,7 +556,6 @@ public class ReadOnlyTermController extends BaseController {
                             example = ApiDocConstants.DATETIME_EXAMPLE)
                     @RequestParam(name = "at", required = false)
                     Optional<String> at) {
-        final ReadOnlyTerm term = getById(localName, namespace, false, false);
-        return getTermSnapshots(at, term);
+        return getTermSnapshots(at, resolveIdentifier(namespace, localName));
     }
 }

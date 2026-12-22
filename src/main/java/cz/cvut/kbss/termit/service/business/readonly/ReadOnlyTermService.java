@@ -176,10 +176,9 @@ public class ReadOnlyTermService {
         return termService.findSnapshots(arg);
     }
 
-    public ReadOnlyTerm findVersionValidAt(ReadOnlyTerm asset, Instant at) {
-        Objects.requireNonNull(asset);
-        final Term arg = toTerm(asset);
-        return create(termService.findVersionValidAt(arg, at));
+    public ReadOnlyTerm findVersionValidAt(URI assetId, Instant at) {
+        Objects.requireNonNull(assetId);
+        return create(termService.findVersionValidAt(assetId, at));
     }
 
     public void resolveAllAncestors(ReadOnlyTerm roTerm) {

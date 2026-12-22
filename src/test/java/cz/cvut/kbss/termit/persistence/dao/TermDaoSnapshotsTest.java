@@ -155,7 +155,7 @@ public class TermDaoSnapshotsTest extends BaseTermDaoTestRunner {
             }
         }
 
-        final Optional<Term> result = sut.findVersionValidAt(term, validAt);
+        final Optional<Term> result = sut.findVersionValidAt(term.getUri(), validAt);
         assertTrue(result.isPresent());
         assertEquals(expected, result.get());
     }
@@ -171,7 +171,8 @@ public class TermDaoSnapshotsTest extends BaseTermDaoTestRunner {
             generateSnapshotStub(term, timestamp);
         });
 
-        final Optional<Term> result = sut.findVersionValidAt(term, Instant.now().minus(1, ChronoUnit.DAYS));
+        final Optional<Term> result =
+                sut.findVersionValidAt(term.getUri(), Instant.now().minus(1, ChronoUnit.DAYS));
         assertNotNull(result);
         assertFalse(result.isPresent());
     }
@@ -258,8 +259,8 @@ public class TermDaoSnapshotsTest extends BaseTermDaoTestRunner {
             em.merge(updateSnapshot, descriptorFactory.termDescriptor(updateSnapshot));
         });
 
-        final Optional<Term> termSnapshotResult = sut.findVersionValidAt(term, Instant.now());
-        final Optional<Term> relatedSnapshotResult = sut.findVersionValidAt(related, Instant.now());
+        final Optional<Term> termSnapshotResult = sut.findVersionValidAt(term.getUri(), Instant.now());
+        final Optional<Term> relatedSnapshotResult = sut.findVersionValidAt(related.getUri(), Instant.now());
         assertTrue(termSnapshotResult.isPresent());
         assertTrue(relatedSnapshotResult.isPresent());
 

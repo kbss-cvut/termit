@@ -592,7 +592,7 @@ public class VocabularyController extends BaseController {
                 resolveIdentifier(namespace.orElse(config.getNamespace().getVocabulary()), localName);
         final Vocabulary vocabulary = vocabularyService.getReference(identifier);
         final Snapshot snapshot = vocabularyService.createSnapshot(vocabulary);
-        LOG.debug("Created snapshot of vocabulary {}.", vocabulary);
+        LOG.debug("Created snapshot of vocabulary {}.", Utils.uriToString(snapshot.getUri()));
         return ResponseEntity.created(
                         locationWithout(generateLocation(snapshot.getUri()), "/" + localName + "/versions"))
                 .build();
@@ -625,11 +625,11 @@ public class VocabularyController extends BaseController {
                     Optional<String> at) {
         final URI identifier =
                 resolveIdentifier(namespace.orElse(config.getNamespace().getVocabulary()), localName);
-        final Vocabulary vocabulary = vocabularyService.getReference(identifier);
         if (at.isPresent()) {
             final Instant instant = RestUtils.parseTimestamp(at.get());
-            return ResponseEntity.ok(vocabularyService.findVersionValidAt(vocabulary, instant));
+            return ResponseEntity.ok(vocabularyService.findVersionValidAt(identifier, instant));
         }
+        final Vocabulary vocabulary = vocabularyService.getReference(identifier);
         return ResponseEntity.ok(vocabularyService.findSnapshots(vocabulary));
     }
 

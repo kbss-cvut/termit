@@ -851,9 +851,9 @@ public class TermService implements RudService<Term>, ChangeRecordProvider<Term>
         return repositoryService.findSnapshots(asset);
     }
 
-    public Term findVersionValidAt(Term asset, Instant at) {
+    public Term findVersionValidAt(URI termUri, Instant at) {
         return repositoryService
-                .findVersionValidAt(asset, at)
+                .findVersionValidAt(termUri, at)
                 .map(t -> {
                     consolidateAttributes(t);
                     return t;

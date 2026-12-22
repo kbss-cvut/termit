@@ -1275,15 +1275,15 @@ public class TermController extends BaseController {
                             example = ApiDocConstants.DATETIME_EXAMPLE)
                     @RequestParam(name = "at", required = false)
                     Optional<String> at) {
-        final Term term = termService.findRequired(getTermUri(localName, termLocalName, namespace));
-        return getTermSnapshots(at, term);
+        return getTermSnapshots(at, getTermUri(localName, termLocalName, namespace));
     }
 
-    private ResponseEntity<?> getTermSnapshots(Optional<String> at, Term term) {
+    private ResponseEntity<?> getTermSnapshots(Optional<String> at, URI termUri) {
         if (at.isPresent()) {
             final Instant instant = RestUtils.parseTimestamp(at.get());
-            return ResponseEntity.ok(termService.findVersionValidAt(term, instant));
+            return ResponseEntity.ok(termService.findVersionValidAt(termUri, instant));
         }
+        final Term term = termService.findRequired(termUri);
         return ResponseEntity.ok(termService.findSnapshots(term));
     }
 
@@ -1315,8 +1315,7 @@ public class TermController extends BaseController {
                             example = ApiDocConstants.DATETIME_EXAMPLE)
                     @RequestParam(name = "at", required = false)
                     Optional<String> at) {
-        final Term term = termService.findRequired(idResolver.resolveIdentifier(namespace, localName));
-        return getTermSnapshots(at, term);
+        return getTermSnapshots(at, idResolver.resolveIdentifier(namespace, localName));
     }
 
     @Operation(
