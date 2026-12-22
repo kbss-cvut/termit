@@ -1335,12 +1335,12 @@ public class TermControllerTest extends BaseControllerTestRunner {
     @Test
     void getSnapshotsReturnsVocabularySnapshotValidAtSpecifiedInstant() throws Exception {
         final Term term = generateTermForStandalone();
-        when(termServiceMock.findRequired(TERM_URI)).thenReturn(term);
         final Term snapshot = new Term();
         final Instant instant = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         snapshot.setUri(URI.create(term.getUri().toString() + "/version/" + instant));
         snapshot.setLabel(new MultilingualString(term.getLabel()));
-        when(termServiceMock.findVersionValidAt(eq(term), any(Instant.class))).thenReturn(snapshot);
+        when(termServiceMock.findVersionValidAt(eq(term.getUri()), any(Instant.class)))
+                .thenReturn(snapshot);
 
         final MvcResult mvcResult = mockMvc.perform(get("/terms/" + TERM_NAME + "/versions")
                         .param(QueryParams.NAMESPACE, NAMESPACE)
@@ -1350,14 +1350,12 @@ public class TermControllerTest extends BaseControllerTestRunner {
                 .andReturn();
         final Term result = readValue(mvcResult, Term.class);
         assertEquals(snapshot, result);
-        verify(termServiceMock).findVersionValidAt(term, instant);
+        verify(termServiceMock).findVersionValidAt(term.getUri(), instant);
         verify(termServiceMock, never()).findSnapshots(any());
     }
 
     @Test
     void getSnapshotsThrowsBadRequestWhenAtIsNotValidInstantString() throws Exception {
-        final Term term = generateTermForStandalone();
-        when(termServiceMock.findRequired(TERM_URI)).thenReturn(term);
         final Instant instant = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         mockMvc.perform(get("/terms/" + TERM_NAME + "/versions")
                         .param(QueryParams.NAMESPACE, NAMESPACE)

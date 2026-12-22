@@ -568,12 +568,14 @@ class VocabularyControllerTest extends BaseControllerTestRunner {
 
     @Test
     void getSnapshotsReturnsVocabularySnapshotValidAtSpecifiedInstant() throws Exception {
-        final Vocabulary vocabulary = generateVocabularyAndInitReferenceResolution();
+        when(idResolverMock.resolveIdentifier(configMock.getNamespace().getVocabulary(), FRAGMENT))
+                .thenReturn(VOCABULARY_URI);
         final Vocabulary snapshot = new Vocabulary();
         final Instant instant = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        snapshot.setUri(URI.create(vocabulary.getUri().toString() + "/version/" + instant));
+        snapshot.setUri(URI.create(VOCABULARY_URI.toString() + "/version/" + instant));
         snapshot.setLabel(MultilingualString.create(FRAGMENT + " - Snapshot", Environment.LANGUAGE));
-        when(serviceMock.findVersionValidAt(eq(vocabulary), any(Instant.class))).thenReturn(snapshot);
+        when(serviceMock.findVersionValidAt(eq(VOCABULARY_URI), any(Instant.class)))
+                .thenReturn(snapshot);
 
         final MvcResult mvcResult = mockMvc.perform(get(PATH + "/" + FRAGMENT + "/versions")
                         .param("at", instant.toString())
@@ -582,13 +584,14 @@ class VocabularyControllerTest extends BaseControllerTestRunner {
                 .andReturn();
         final Vocabulary result = readValue(mvcResult, Vocabulary.class);
         assertEquals(snapshot, result);
-        verify(serviceMock).findVersionValidAt(vocabulary, instant);
+        verify(serviceMock).findVersionValidAt(VOCABULARY_URI, instant);
         verify(serviceMock, never()).findSnapshots(any());
     }
 
     @Test
     void getSnapshotsThrowsBadRequestWhenAtIsNotValidInstantString() throws Exception {
-        generateVocabularyAndInitReferenceResolution();
+        when(idResolverMock.resolveIdentifier(configMock.getNamespace().getVocabulary(), FRAGMENT))
+                .thenReturn(VOCABULARY_URI);
         final Instant instant = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         mockMvc.perform(get(PATH + "/" + FRAGMENT + "/versions")
                         .param("at", Date.from(instant).toString()))

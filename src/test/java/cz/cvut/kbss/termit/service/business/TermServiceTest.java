@@ -624,19 +624,19 @@ class TermServiceTest {
     void findVersionValidAtRetrievesValidVersionFromRepositoryService() {
         final Term term = generateTermWithId();
         final Instant instant = Instant.now();
-        when(termRepositoryService.findVersionValidAt(term, instant)).thenReturn(Optional.of(term));
+        when(termRepositoryService.findVersionValidAt(term.getUri(), instant)).thenReturn(Optional.of(term));
 
-        sut.findVersionValidAt(term, instant);
-        verify(termRepositoryService).findVersionValidAt(term, instant);
+        sut.findVersionValidAt(term.getUri(), instant);
+        verify(termRepositoryService).findVersionValidAt(term.getUri(), instant);
     }
 
     @Test
     void findVersionValidAtThrowsNotFoundExceptionWhenNoValidVersionExists() {
         final Term term = generateTermWithId();
         final Instant instant = Instant.now();
-        when(termRepositoryService.findVersionValidAt(term, instant)).thenReturn(Optional.empty());
+        when(termRepositoryService.findVersionValidAt(term.getUri(), instant)).thenReturn(Optional.empty());
 
-        assertThrows(NotFoundException.class, () -> sut.findVersionValidAt(term, instant));
+        assertThrows(NotFoundException.class, () -> sut.findVersionValidAt(term.getUri(), instant));
     }
 
     @Test
@@ -647,9 +647,9 @@ class TermServiceTest {
         final TermInfo inverseRelated = Generator.generateTermInfoWithId();
         term.addRelatedTerm((related));
         term.setInverseRelated(Collections.singleton(inverseRelated));
-        when(termRepositoryService.findVersionValidAt(term, instant)).thenReturn(Optional.of(term));
+        when(termRepositoryService.findVersionValidAt(term.getUri(), instant)).thenReturn(Optional.of(term));
 
-        final Term result = sut.findVersionValidAt(term, instant);
+        final Term result = sut.findVersionValidAt(term.getUri(), instant);
         assertThat(result.getRelated(), hasItems(related, inverseRelated));
     }
 

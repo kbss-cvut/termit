@@ -25,7 +25,6 @@ import cz.cvut.kbss.termit.dto.listing.VocabularyDto;
 import cz.cvut.kbss.termit.dto.mapper.DtoMapper;
 import cz.cvut.kbss.termit.dto.rdf.RdfRelationship;
 import cz.cvut.kbss.termit.exception.AssetRemovalException;
-import cz.cvut.kbss.termit.exception.NotFoundException;
 import cz.cvut.kbss.termit.exception.ShaclValidationException;
 import cz.cvut.kbss.termit.exception.importing.VocabularyImportException;
 import cz.cvut.kbss.termit.model.Vocabulary;
@@ -64,12 +63,14 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @CacheConfig(cacheNames = "vocabularies")
 @Service
-public class VocabularyRepositoryService extends BaseAssetRepositoryService<Vocabulary, VocabularyDto> {
+public class VocabularyRepositoryService extends BaseAssetRepositoryService<Vocabulary, VocabularyDto>
+        implements SnapshotProvider<Vocabulary> {
 
     private final IdentifierResolver idResolver;
 
@@ -382,15 +383,15 @@ public class VocabularyRepositoryService extends BaseAssetRepositoryService<Voca
     }
 
     @Transactional(readOnly = true)
+    @Override
     public List<Snapshot> findSnapshots(Vocabulary vocabulary) {
         return vocabularyDao.findSnapshots(vocabulary);
     }
 
     @Transactional(readOnly = true)
-    public Vocabulary findVersionValidAt(Vocabulary vocabulary, Instant at) {
-        return vocabularyDao
-                .findVersionValidAt(vocabulary, at)
-                .orElseThrow(() -> new NotFoundException("No version valid at " + at + " exists."));
+    @Override
+    public Optional<Vocabulary> findVersionValidAt(URI vocabularyUri, Instant at) {
+        return vocabularyDao.findVersionValidAt(vocabularyUri, at);
     }
 
     /**

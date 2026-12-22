@@ -1368,8 +1368,8 @@ public class TermDao extends BaseAssetDao<Term> implements SnapshotProvider<Term
     }
 
     @Override
-    public Optional<Term> findVersionValidAt(Term asset, Instant at) {
-        return new TermSnapshotLoader(em).findVersionValidAt(asset, at).map(t -> {
+    public Optional<Term> findVersionValidAt(URI assetId, Instant at) {
+        return new TermSnapshotLoader(em).findVersionValidAt(assetId, at).map(t -> {
             postLoad(t);
             return t;
         });

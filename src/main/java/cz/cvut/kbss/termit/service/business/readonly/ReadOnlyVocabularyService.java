@@ -59,8 +59,8 @@ public class ReadOnlyVocabularyService {
         return vocabularyService.findSnapshots(new Vocabulary(asset.getUri()));
     }
 
-    public ReadOnlyVocabulary findVersionValidAt(ReadOnlyVocabulary asset, Instant at) {
-        Objects.requireNonNull(asset);
-        return new ReadOnlyVocabulary(vocabularyService.findVersionValidAt(new Vocabulary(asset.getUri()), at));
+    public ReadOnlyVocabulary findVersionValidAt(URI assetId, Instant at) {
+        Objects.requireNonNull(assetId);
+        return new ReadOnlyVocabulary(vocabularyService.findVersionValidAt(assetId, at));
     }
 }

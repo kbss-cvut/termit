@@ -552,7 +552,7 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
             }
         }
 
-        final Optional<Vocabulary> result = sut.findVersionValidAt(vocabulary, validAt);
+        final Optional<Vocabulary> result = sut.findVersionValidAt(vocabulary.getUri(), validAt);
         assertTrue(result.isPresent());
         assertEquals(expected, result.get());
     }
@@ -570,7 +570,7 @@ class VocabularyDaoTest extends BaseDaoTestRunner {
         });
 
         final Optional<Vocabulary> result =
-                sut.findVersionValidAt(vocabulary, Instant.now().minus(1, ChronoUnit.DAYS));
+                sut.findVersionValidAt(vocabulary.getUri(), Instant.now().minus(1, ChronoUnit.DAYS));
         assertNotNull(result);
         assertFalse(result.isPresent());
     }

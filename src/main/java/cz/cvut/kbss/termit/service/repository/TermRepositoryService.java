@@ -846,8 +846,8 @@ public class TermRepositoryService extends BaseAssetRepositoryService<Term, Term
     }
 
     @Override
-    public Optional<Term> findVersionValidAt(Term asset, Instant at) {
-        return termDao.findVersionValidAt(asset, at);
+    public Optional<Term> findVersionValidAt(URI assetId, Instant at) {
+        return termDao.findVersionValidAt(assetId, at);
     }
 
     @Transactional

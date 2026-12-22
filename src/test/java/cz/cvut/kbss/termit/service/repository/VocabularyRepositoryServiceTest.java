@@ -23,7 +23,6 @@ import cz.cvut.kbss.jopa.model.descriptors.Descriptor;
 import cz.cvut.kbss.termit.environment.Environment;
 import cz.cvut.kbss.termit.environment.Generator;
 import cz.cvut.kbss.termit.exception.AssetRemovalException;
-import cz.cvut.kbss.termit.exception.NotFoundException;
 import cz.cvut.kbss.termit.exception.ResourceExistsException;
 import cz.cvut.kbss.termit.exception.SnapshotNotEditableException;
 import cz.cvut.kbss.termit.exception.TermItException;
@@ -390,12 +389,12 @@ class VocabularyRepositoryServiceTest extends BaseServiceTestRunner {
     }
 
     @Test
-    void findVersionValidAtThrowsNotFoundExceptionWhenNoValidSnapshotExists() {
+    void findVersionValidAtReturnsEmptyWhenNoValidSnapshotExists() {
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         transactional(() -> em.persist(vocabulary, descriptorFor(vocabulary)));
 
         final Instant timestamp = Instant.now().truncatedTo(ChronoUnit.SECONDS).minus(1, ChronoUnit.DAYS);
-        assertThrows(NotFoundException.class, () -> sut.findVersionValidAt(vocabulary, timestamp));
+        assertTrue(sut.findVersionValidAt(vocabulary.getUri(), timestamp).isEmpty());
     }
 
     @Test

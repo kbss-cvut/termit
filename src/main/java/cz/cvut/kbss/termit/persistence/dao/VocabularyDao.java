@@ -367,11 +367,11 @@ public class VocabularyDao extends BaseAssetDao<Vocabulary>
                 .setParameter("type", URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_c_update_of_entity))
                 .getResultList();
         updates.forEach(u -> u.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_update_of_entity));
-        final List<AggregatedChangeInfo> deletitions = createContentChangesQuery(vocabulary)
+        final List<AggregatedChangeInfo> deletions = createContentChangesQuery(vocabulary)
                 .setParameter("type", URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_c_deletion_of_entity))
                 .getResultList();
-        deletitions.forEach(d -> d.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_deletion_of_entity));
-        return Stream.of(persists, updates, deletitions)
+        deletions.forEach(d -> d.addType(cz.cvut.kbss.termit.util.Vocabulary.s_c_deletion_of_entity));
+        return Stream.of(persists, updates, deletions)
                 .flatMap(List::stream)
                 .sorted()
                 .toList();
@@ -437,8 +437,8 @@ public class VocabularyDao extends BaseAssetDao<Vocabulary>
     }
 
     @Override
-    public Optional<Vocabulary> findVersionValidAt(Vocabulary vocabulary, Instant at) {
-        return new VocabularySnapshotLoader(em).findVersionValidAt(vocabulary, at);
+    public Optional<Vocabulary> findVersionValidAt(URI vocabularyId, Instant at) {
+        return new VocabularySnapshotLoader(em).findVersionValidAt(vocabularyId, at);
     }
 
     /**
