@@ -152,6 +152,7 @@ public class SKOSImporter implements VocabularyImporter {
             throw new IllegalArgumentException("No input provided for importing vocabulary.");
         }
         LOG.debug("Vocabulary import started.");
+        final long startTime = System.currentTimeMillis();
         parseDataFromStreams(mediaType, inputStreams);
         validateImportData(model);
 
@@ -182,10 +183,13 @@ public class SKOSImporter implements VocabularyImporter {
         notifyReferencingTerms();
         pruneDuplicateSymmetricRelationships();
         LOG.debug("Vocabulary import successfully finished.");
+        final long endTime = System.currentTimeMillis();
+        LOG.trace("Import of vocabulary {} took {} ms.", vocabulary.getUri(), endTime - startTime);
         return vocabulary;
     }
 
     private void validateImportData(Model importData) {
+        LOG.trace("Validating imported data shape.");
         // This duplicates the data for the purpose of validation. Unify to a MemoryStore and rewrite the whole importer
         // if necessary
         final MemoryStore store = new MemoryStore();
@@ -272,6 +276,7 @@ public class SKOSImporter implements VocabularyImporter {
     }
 
     private void parseDataFromStreams(String mediaType, InputStream... inputStreams) {
+        LOG.trace("Reading data for import.");
         final RDFFormat rdfFormat = Rio.getParserFormatForMIMEType(mediaType)
                 .orElseThrow(
                         () -> new UnsupportedImportMediaTypeException("Media type '" + mediaType + "' not supported."));
