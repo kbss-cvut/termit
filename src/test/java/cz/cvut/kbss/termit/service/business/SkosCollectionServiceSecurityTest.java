@@ -36,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @EnableMethodSecurity
 class SkosCollectionServiceSecurityTest extends BaseServiceTestRunner {
 
+    private static boolean modelLoaded = false;
+
     @Autowired
     private EntityManager em;
 
@@ -68,7 +70,10 @@ class SkosCollectionServiceSecurityTest extends BaseServiceTestRunner {
 
     @BeforeEach
     void setUp() {
-        enableRdfsInference(em);
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
 
         author = Generator.generateUserWithId();
         author.setTypes(new HashSet<>());
@@ -161,9 +166,7 @@ class SkosCollectionServiceSecurityTest extends BaseServiceTestRunner {
     private TermCollection generateCollectionAndPersistMembers() {
         final List<Term> terms = Generator.generateTermsWithIds(3);
         final TermCollection collection = Generator.generateTermCollection(vocabulary, terms);
-        transactional(() -> {
-            terms.forEach(t -> em.persist(t, vocabularyDescriptor));
-        });
+        transactional(() -> terms.forEach(t -> em.persist(t, vocabularyDescriptor)));
         return collection;
     }
 

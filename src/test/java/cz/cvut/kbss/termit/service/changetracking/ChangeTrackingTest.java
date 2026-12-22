@@ -59,6 +59,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 public class ChangeTrackingTest extends BaseServiceTestRunner {
 
+    private static boolean modelLoaded = false;
+
     @Autowired
     private EntityManager em;
 
@@ -83,6 +85,10 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
 
     @BeforeEach
     void setUp() {
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
         this.author = Generator.generateUserWithId();
         Environment.setCurrentUser(author);
         this.vocabulary = Generator.generateVocabularyWithId();
@@ -91,45 +97,43 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
 
     @Test
     void persistingVocabularyCreatesCreationChangeRecord() {
-        enableRdfsInference(em);
         transactional(() -> vocabularyService.persist(vocabulary));
 
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(vocabulary);
         assertEquals(1, result.size());
-        assertEquals(vocabulary.getUri(), result.get(0).getChangedEntity());
-        assertThat(result.get(0), instanceOf(PersistChangeRecord.class));
+        assertEquals(vocabulary.getUri(), result.getFirst().getChangedEntity());
+        assertThat(result.getFirst(), instanceOf(PersistChangeRecord.class));
     }
 
     @Test
     void persistingTermCreatesCreationChangeRecord() {
-        enableRdfsInference(em);
         transactional(() -> em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary)));
         final Term term = Generator.generateTermWithId();
         transactional(() -> termService.addRootTermToVocabulary(term, vocabulary));
 
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(term);
         assertEquals(1, result.size());
-        assertEquals(term.getUri(), result.get(0).getChangedEntity());
-        assertThat(result.get(0), instanceOf(PersistChangeRecord.class));
+        assertEquals(term.getUri(), result.getFirst().getChangedEntity());
+        assertThat(result.getFirst(), instanceOf(PersistChangeRecord.class));
     }
 
     @Test
     void updatingVocabularyLiteralAttributeCreatesUpdateChangeRecord() {
-        enableRdfsInference(em);
         transactional(() -> em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary)));
         setPrimaryLabel(vocabulary, "Updated vocabulary label");
         transactional(() -> vocabularyService.update(vocabulary));
 
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(vocabulary);
         assertEquals(1, result.size());
-        assertEquals(vocabulary.getUri(), result.get(0).getChangedEntity());
-        assertThat(result.get(0), instanceOf(UpdateChangeRecord.class));
-        assertEquals(DC.Terms.TITLE, ((UpdateChangeRecord) result.get(0)).getChangedAttribute().toString());
+        assertEquals(vocabulary.getUri(), result.getFirst().getChangedEntity());
+        assertThat(result.getFirst(), instanceOf(UpdateChangeRecord.class));
+        assertEquals(
+                DC.Terms.TITLE,
+                ((UpdateChangeRecord) result.getFirst()).getChangedAttribute().toString());
     }
 
     @Test
     void updatingVocabularyReferenceAndLiteralAttributesCreatesTwoUpdateRecords() {
-        enableRdfsInference(em);
         final Vocabulary imported = Generator.generateVocabularyWithId();
         transactional(() -> {
             em.persist(imported, descriptorFactory.vocabularyDescriptor(imported));
@@ -143,15 +147,17 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
         assertEquals(2, result.size());
         result.forEach(chr -> {
             assertEquals(vocabulary.getUri(), chr.getChangedEntity());
-            assertThat(result.get(0), instanceOf(UpdateChangeRecord.class));
-            assertThat(((UpdateChangeRecord) chr).getChangedAttribute().toString(), anyOf(equalTo(DC.Terms.TITLE),
-                    equalTo(cz.cvut.kbss.termit.util.Vocabulary.s_p_imports_vocabulary)));
+            assertThat(result.getFirst(), instanceOf(UpdateChangeRecord.class));
+            assertThat(
+                    ((UpdateChangeRecord) chr).getChangedAttribute().toString(),
+                    anyOf(
+                            equalTo(DC.Terms.TITLE),
+                            equalTo(cz.cvut.kbss.termit.util.Vocabulary.s_p_imports_vocabulary)));
         });
     }
 
     @Test
     void updatingTermLiteralAttributeCreatesChangeRecord() {
-        enableRdfsInference(em);
         final Term term = Generator.generateTermWithId();
         transactional(() -> {
             em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary));
@@ -165,14 +171,15 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
 
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(term);
         assertEquals(1, result.size());
-        assertEquals(term.getUri(), result.get(0).getChangedEntity());
-        assertThat(result.get(0), instanceOf(UpdateChangeRecord.class));
-        assertEquals(SKOS.DEFINITION, ((UpdateChangeRecord) result.get(0)).getChangedAttribute().toString());
+        assertEquals(term.getUri(), result.getFirst().getChangedEntity());
+        assertThat(result.getFirst(), instanceOf(UpdateChangeRecord.class));
+        assertEquals(
+                SKOS.DEFINITION,
+                ((UpdateChangeRecord) result.getFirst()).getChangedAttribute().toString());
     }
 
     @Test
     void updatingTermReferenceAttributeCreatesChangeRecord() {
-        enableRdfsInference(em);
         final Term parent = Generator.generateTermWithId();
         final Term term = Generator.generateTermWithId();
         transactional(() -> {
@@ -189,14 +196,15 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
 
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(term);
         assertEquals(1, result.size());
-        assertEquals(term.getUri(), result.get(0).getChangedEntity());
-        assertThat(result.get(0), instanceOf(UpdateChangeRecord.class));
-        assertEquals(SKOS.BROADER, ((UpdateChangeRecord) result.get(0)).getChangedAttribute().toString());
+        assertEquals(term.getUri(), result.getFirst().getChangedEntity());
+        assertThat(result.getFirst(), instanceOf(UpdateChangeRecord.class));
+        assertEquals(
+                SKOS.BROADER,
+                ((UpdateChangeRecord) result.getFirst()).getChangedAttribute().toString());
     }
 
     @Test
     void updatingTermLiteralAttributesCreatesChangeRecordWithOriginalAndNewValue() {
-        enableRdfsInference(em);
         final Term term = Generator.generateTermWithId();
         final MultilingualString originalDefinition = term.getDefinition();
         transactional(() -> {
@@ -204,8 +212,8 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
             term.setVocabulary(vocabulary.getUri());
             em.persist(term, descriptorFactory.termDescriptor(vocabulary));
         });
-        final MultilingualString newDefinition = MultilingualString
-                .create("Updated term definition.", Environment.LANGUAGE);
+        final MultilingualString newDefinition =
+                MultilingualString.create("Updated term definition.", Environment.LANGUAGE);
         term.setDefinition(newDefinition);
         // This is normally inferred
         term.setVocabulary(vocabulary.getUri());
@@ -213,14 +221,13 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
 
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(term);
         assertEquals(1, result.size());
-        assertEquals(Collections.singleton(originalDefinition),
-                ((UpdateChangeRecord) result.get(0)).getOriginalValue());
-        assertEquals(Collections.singleton(newDefinition), ((UpdateChangeRecord) result.get(0)).getNewValue());
+        assertEquals(
+                Collections.singleton(originalDefinition), ((UpdateChangeRecord) result.getFirst()).getOriginalValue());
+        assertEquals(Collections.singleton(newDefinition), ((UpdateChangeRecord) result.getFirst()).getNewValue());
     }
 
     @Test
     void updatingTermReferenceAttributeCreatesChangeRecordWithOriginalAndNewValue() {
-        enableRdfsInference(em);
         final Term parent = Generator.generateTermWithId();
         final Term term = Generator.generateTermWithId();
         transactional(() -> {
@@ -237,13 +244,12 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
 
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(term);
         assertFalse(result.isEmpty());
-        assertThat(((UpdateChangeRecord) result.get(0)).getOriginalValue(), anyOf(nullValue(), empty()));
-        assertEquals(Collections.singleton(parent.getUri()), ((UpdateChangeRecord) result.get(0)).getNewValue());
+        assertThat(((UpdateChangeRecord) result.getFirst()).getOriginalValue(), anyOf(nullValue(), empty()));
+        assertEquals(Collections.singleton(parent.getUri()), ((UpdateChangeRecord) result.getFirst()).getNewValue());
     }
 
     @Test
     void persistingFileDoesNotCreatePersistChangeRecord() {
-        enableRdfsInference(em);
         final File file = Generator.generateFileWithId("test.html");
         transactional(() -> resourceService.persist(file));
 
@@ -253,7 +259,6 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
 
     @Test
     void updatingTermStateCreatesUpdateChangeRecord() {
-        enableRdfsInference(em);
         final Term term = Generator.generateTermWithId();
         transactional(() -> {
             em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary));
@@ -264,16 +269,16 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
         termService.setState(term, Generator.randomItem(Generator.TERM_STATES));
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(term);
         assertEquals(1, result.size());
-        assertThat(result.get(0), instanceOf(UpdateChangeRecord.class));
-        assertEquals(URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_p_has_state_of_term),
-                ((UpdateChangeRecord) result.get(0)).getChangedAttribute());
+        assertThat(result.getFirst(), instanceOf(UpdateChangeRecord.class));
+        assertEquals(
+                URI.create(cz.cvut.kbss.termit.util.Vocabulary.s_p_has_state_of_term),
+                ((UpdateChangeRecord) result.getFirst()).getChangedAttribute());
     }
 
     @Test
     void deletingTermCreatesDeleteChangeRecord() {
-        enableRdfsInference(em);
         final Term term = Generator.generateTermWithId(vocabulary.getUri());
-        transactional(()-> {
+        transactional(() -> {
             em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary));
             term.setVocabulary(vocabulary.getUri());
             em.persist(term, descriptorFactory.termDescriptor(vocabulary));
@@ -282,7 +287,7 @@ public class ChangeTrackingTest extends BaseServiceTestRunner {
         termService.remove(term);
         final List<AbstractChangeRecord> result = changeRecordDao.findAll(term);
         assertEquals(1, result.size());
-        final DeleteChangeRecord record = assertInstanceOf(DeleteChangeRecord.class, result.get(0));
+        final DeleteChangeRecord record = assertInstanceOf(DeleteChangeRecord.class, result.getFirst());
         assertEquals(term.getUri(), record.getChangedEntity());
         assertNotNull(record.getLabel());
         assertEquals(term.getLabel(), record.getLabel());

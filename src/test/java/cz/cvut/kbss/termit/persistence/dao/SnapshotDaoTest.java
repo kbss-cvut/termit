@@ -24,6 +24,7 @@ import cz.cvut.kbss.termit.model.Term;
 import cz.cvut.kbss.termit.model.Vocabulary;
 import cz.cvut.kbss.termit.persistence.context.DescriptorFactory;
 import cz.cvut.kbss.termit.util.Utils;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -39,6 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SnapshotDaoTest extends BaseDaoTestRunner {
 
+    private static boolean modelLoaded = false;
+
     @Autowired
     private EntityManager em;
 
@@ -48,20 +51,28 @@ class SnapshotDaoTest extends BaseDaoTestRunner {
     @Autowired
     private SnapshotDao sut;
 
+    @BeforeEach
+    void setUp() {
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
+    }
+
     @Test
     void findRetrievesVocabularySnapshot() {
-        enableRdfsInference(em);
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         transactional(() -> em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary)));
         final Instant timestamp = Utils.timestamp();
         final String suffix = "/test-snapshot";
         transactional(() -> em.createNativeQuery(Utils.loadQuery("snapshot/vocabulary.ru"))
-                              .setParameter("vocabulary", vocabulary)
-                              .setParameter("suffix", suffix)
-                              .setParameter("created", timestamp)
-                              .executeUpdate());
+                .setParameter("vocabulary", vocabulary)
+                .setParameter("suffix", suffix)
+                .setParameter("created", timestamp)
+                .executeUpdate());
 
-        final Optional<Snapshot> result = sut.find(URI.create(vocabulary.getUri().toString() + suffix));
+        final Optional<Snapshot> result =
+                sut.find(URI.create(vocabulary.getUri().toString() + suffix));
         assertTrue(result.isPresent());
         assertEquals(vocabulary.getUri(), result.get().getVersionOf());
         assertThat(result.get().getTypes(), hasItem(cz.cvut.kbss.termit.util.Vocabulary.s_c_version_of_vocabulary));
@@ -69,7 +80,6 @@ class SnapshotDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findRetrievesTermSnapshot() {
-        enableRdfsInference(em);
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         final Term term = Generator.generateTermWithId(vocabulary.getUri());
         vocabulary.addRootTerm(term);
@@ -81,10 +91,10 @@ class SnapshotDaoTest extends BaseDaoTestRunner {
         final Instant timestamp = Utils.timestamp();
         final String suffix = "/test-snapshot";
         transactional(() -> em.createNativeQuery(Utils.loadQuery("snapshot/term.ru"))
-                              .setParameter("vocabulary", vocabulary)
-                              .setParameter("suffix", suffix)
-                              .setParameter("created", timestamp)
-                              .executeUpdate());
+                .setParameter("vocabulary", vocabulary)
+                .setParameter("suffix", suffix)
+                .setParameter("created", timestamp)
+                .executeUpdate());
 
         final Optional<Snapshot> result = sut.find(URI.create(term.getUri().toString() + suffix));
         assertTrue(result.isPresent());
@@ -94,7 +104,6 @@ class SnapshotDaoTest extends BaseDaoTestRunner {
 
     @Test
     void findReturnsEmptyOptionalWhenNoMatchingSnapshotExists() {
-        enableRdfsInference(em);
         final Vocabulary vocabulary = Generator.generateVocabularyWithId();
         transactional(() -> em.persist(vocabulary, descriptorFactory.vocabularyDescriptor(vocabulary)));
         final Optional<Snapshot> result = sut.find(vocabulary.getUri());

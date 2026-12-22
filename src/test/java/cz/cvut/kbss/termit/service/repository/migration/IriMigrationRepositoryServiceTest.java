@@ -44,13 +44,13 @@ import cz.cvut.kbss.termit.service.repository.SkosCollectionRepositoryService;
 import cz.cvut.kbss.termit.service.repository.VocabularyRepositoryService;
 import cz.cvut.kbss.termit.util.Constants;
 import cz.cvut.kbss.termit.util.Utils;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -118,14 +118,6 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
     @MockitoBean
     private TextAnalysisService textAnalysisService; // no-op analysis service
 
-    private Vocabulary vocabularyA;
-
-    private Vocabulary vocabularyB;
-
-    private List<Term> termsA;
-
-    private List<Term> termsB;
-
     private User author;
 
     @Autowired
@@ -138,11 +130,13 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         Environment.setCurrentUser(author);
         transactional(() -> em.persist(author));
 
-        vocabularyA = generateVocabulary();
-        vocabularyB = generateVocabulary();
-        termsA = generateTerms(vocabularyA, 5);
-        termsB = generateTerms(vocabularyB, 5);
         task = new IriMigrationLongRunningTask();
+    }
+
+    @AfterEach
+    void tearDown() {
+        Environment.resetCurrentUser();
+        transactional(() -> Environment.clearRepositoryAndCaches(em));
     }
 
     private Vocabulary generateVocabulary() {
@@ -171,15 +165,11 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         return term;
     }
 
-    /**
-     * Generates {@code count} terms in the vocabulary, the first one in the list is a sub term of the second one, the
-     * rest are root terms.
-     */
+    /** Generates {@code count} terms, including a root term and one of its children. */
     private List<Term> generateTerms(Vocabulary vocabulary, int count) {
         final List<Term> terms = IntStream.range(0, count - 1)
                 .mapToObj(_ -> generateRootTerm(vocabulary))
                 .collect(Collectors.toCollection(ArrayList::new));
-        // the parent must be persisted first, so the sub term is prepended once all root terms exist
         terms.add(generateSubTerm(vocabulary, terms.getFirst()));
         terms.sort(TERM_LABEL_COMPARATOR);
         return terms;
@@ -263,8 +253,8 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         return namespace;
     }
 
-    private IriMigrationPair iriMigration(URI originalIri) {
-        return iriMigration(originalIri, vocabularyA.getPreferredNamespaceUri());
+    private IriMigrationPair iriMigration(URI originalIri, Vocabulary vocabulary) {
+        return iriMigration(originalIri, vocabulary.getPreferredNamespaceUri());
     }
 
     private IriMigrationPair iriMigration(URI originalIri, String namespace) {
@@ -277,7 +267,7 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
     @ParameterizedTest
     @EnumSource(IriMigrationType.class)
     void migrateIdentifierThrowsForNonExistingAsset(IriMigrationType type) {
-        final IriMigrationPair iris = iriMigration(Generator.generateUri());
+        final IriMigrationPair iris = iriMigration(Generator.generateUri(), generateNamespace());
         final IriMigrationParams params = new IriMigrationParams();
 
         assertThrows(NotFoundException.class, () -> sut.migrateIdentifier(iris, type, params, author, task));
@@ -285,13 +275,15 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierMigratesTermIdentifier() {
-        final Term toMigrate = termsA.getFirst();
-        final Term related = termsB.getFirst();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Vocabulary otherVocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
+        final Term related = generateRootTerm(otherVocabulary);
 
         related.setRelatedMatch(Set.of(toMigrate.toTermInfo()));
         termService.update(related);
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.TERM, params, author, task);
@@ -309,43 +301,44 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierMigratesVocabularyIdentifier() {
-        final Vocabulary toMigrate = vocabularyA;
-        final Vocabulary related = vocabularyB;
+        final Vocabulary vocabulary = generateVocabulary();
+        final Vocabulary otherVocabulary = generateVocabulary();
 
-        related.setImportedVocabularies(Set.of(toMigrate.getUri()));
-        vocabularyService.update(related);
+        otherVocabulary.setImportedVocabularies(Set.of(vocabulary.getUri()));
+        vocabularyService.update(otherVocabulary);
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
 
         final Vocabulary migrated = vocabularyService.findRequired(iris.newIri());
-        final Vocabulary unchanged = vocabularyService.findRequired(related.getUri());
+        final Vocabulary unchanged = vocabularyService.findRequired(otherVocabulary.getUri());
 
         assertThrows(NotFoundException.class, () -> vocabularyService.findRequired(iris.originalIri()));
 
-        assertEquals(toMigrate.getLabel(), migrated.getLabel());
-        assertEquals(related.getLabel(), unchanged.getLabel());
+        assertEquals(vocabulary.getLabel(), migrated.getLabel());
+        assertEquals(otherVocabulary.getLabel(), unchanged.getLabel());
 
         assertEquals(Set.of(migrated.getUri()), unchanged.getImportedVocabularies());
     }
 
     @Test
     void migrateIdentifierMigratesCustomAttributeIdentifier() {
+        final Vocabulary vocabulary = generateVocabulary();
         final CustomAttribute toMigrate = generateCustomAttribute();
         final CustomAttribute unrelated = generateCustomAttribute();
 
         final Set<Object> migratedValue = Set.of("Value of migrated attribute");
         final Set<Object> unchangedValue = Set.of("Value of unchanged attribute");
 
-        final Term term = termsA.getFirst();
+        final Term term = generateRootTerm(vocabulary);
         term.setProperties(new HashMap<>(Map.of(
                 toMigrate.getUri().toString(), migratedValue,
                 unrelated.getUri().toString(), unchangedValue)));
         termService.update(term);
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.CUSTOM_ATTRIBUTE, params, author, task);
@@ -370,42 +363,43 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierMigratesVocabularyGraph() {
-        final Vocabulary toMigrate = vocabularyA;
-        final Vocabulary related = vocabularyB;
+        final Vocabulary vocabulary = generateVocabulary();
+        final Vocabulary otherVocabulary = generateVocabulary();
 
-        related.setImportedVocabularies(Set.of(toMigrate.getUri()));
-        vocabularyService.update(related);
+        otherVocabulary.setImportedVocabularies(Set.of(vocabulary.getUri()));
+        vocabularyService.update(otherVocabulary);
 
-        assertTrue(askGraphExists(toMigrate.getUri()));
-        assertTrue(askGraphExists(related.getUri()));
+        assertTrue(askGraphExists(vocabulary.getUri()));
+        assertTrue(askGraphExists(otherVocabulary.getUri()));
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
 
-        assertFalse(askGraphExists(toMigrate.getUri()), "Old vocabulary graph was not migrated!");
+        assertFalse(askGraphExists(vocabulary.getUri()), "Old vocabulary graph was not migrated!");
         assertTrue(askGraphExists(iris.newIri()), "New vocabulary graph does not exists!");
-        assertTrue(askGraphExists(related.getUri()), "Unrelated vocabulary graph was removed!");
+        assertTrue(askGraphExists(otherVocabulary.getUri()), "Unrelated vocabulary graph was removed!");
     }
 
     @Test
     void migrateVocabularyIdentifierDoesNotMigrateTermsWhenNamespaceIsNotProvided() {
-        final Vocabulary toMigrate = vocabularyA;
+        final Vocabulary vocabulary = generateVocabulary();
         final IriMigrationParams params = new IriMigrationParams();
-        migrateVocabularyAndAssertTermsNotChanged(toMigrate, params);
+        migrateVocabularyAndAssertTermsNotChanged(vocabulary, params, generateTerms(vocabulary, 2));
     }
 
     @Test
     void migrateVocabularyIdentifierDoesNotMigrateTermsWhenNamespaceIsNotChanged() {
-        final Vocabulary toMigrate = vocabularyA;
-        assertFalse(Utils.isBlank(toMigrate.getPreferredNamespaceUri()));
-        final IriMigrationParams params = new IriMigrationParams(URI.create(toMigrate.getPreferredNamespaceUri()));
-        migrateVocabularyAndAssertTermsNotChanged(toMigrate, params);
+        final Vocabulary vocabulary = generateVocabulary();
+        assertFalse(Utils.isBlank(vocabulary.getPreferredNamespaceUri()));
+        final IriMigrationParams params = new IriMigrationParams(URI.create(vocabulary.getPreferredNamespaceUri()));
+        migrateVocabularyAndAssertTermsNotChanged(vocabulary, params, generateTerms(vocabulary, 2));
     }
 
-    void migrateVocabularyAndAssertTermsNotChanged(Vocabulary toMigrate, IriMigrationParams params) {
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+    private void migrateVocabularyAndAssertTermsNotChanged(
+            Vocabulary vocabulary, IriMigrationParams params, List<Term> originalTerms) {
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
 
@@ -413,39 +407,41 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         verify(iriMigrationDao).migrateIdentifier(iris);
 
         // ensure every term still exists
-        termsA.stream().map(HasIdentifier::getUri).forEach(termService::findRequired);
+        originalTerms.stream().map(HasIdentifier::getUri).forEach(termService::findRequired);
     }
 
     @Test
     void migrateVocabularyWithNewNamespaceMigratesAllTerms() {
-        final Vocabulary toMigrate = vocabularyA;
-        assertFalse(Utils.isBlank(toMigrate.getPreferredNamespaceUri()));
+        final Vocabulary vocabulary = generateVocabulary();
+        final List<Term> originalTerms = generateTerms(vocabulary, 5);
+        assertFalse(Utils.isBlank(vocabulary.getPreferredNamespaceUri()));
 
         final String newNamespace = generateNamespace();
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(newNamespace));
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
 
-        verify(iriMigrationDao, times(1 + termsA.size())).migrateIdentifier(any());
+        verify(iriMigrationDao, times(1 + originalTerms.size())).migrateIdentifier(any());
 
         final Vocabulary migratedVocabulary = vocabularyService.findRequired(iris.newIri());
 
         final TermSelectionParams termSelectionParams =
-                new TermSelectionParams(true, false, false, false, Pageable.ofSize(termsA.size()));
+                new TermSelectionParams(true, false, false, false, Pageable.ofSize(originalTerms.size()));
         final List<? extends AbstractTerm> terms = termService.findAll(migratedVocabulary, termSelectionParams);
+        assertEquals(originalTerms.size(), terms.size());
         terms.sort(TERM_LABEL_COMPARATOR);
 
         // ensure no original term exists
-        termsA.stream()
+        originalTerms.stream()
                 .map(HasIdentifier::getUri)
                 .map(termService::find)
                 .forEach(term -> assertTrue(term.isEmpty(), "Term not migrated!"));
 
         for (int i = 0; i < terms.size(); i++) {
             final FlatTermDto migratedTerm = (FlatTermDto) terms.get(i);
-            final Term originalTerm = termsA.get(i);
+            final Term originalTerm = originalTerms.get(i);
             assertTrue(
                     migratedTerm.getUri().toString().startsWith(newNamespace), "Term not migrated to new namespace!");
             assertEquals(originalTerm.getLabel(), migratedTerm.getLabel());
@@ -454,7 +450,7 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierInternalThrowsWhenCalledOutsideOfTransaction() {
-        IriMigrationPair iris = iriMigration(Generator.generateUri());
+        IriMigrationPair iris = iriMigration(Generator.generateUri(), generateNamespace());
         IriMigrationType type = IriMigrationType.TERM;
         IriMigrationParams params = new IriMigrationParams();
 
@@ -465,33 +461,38 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierMigratesOccurrenceOfTheTermInDocument() {
-        final Term toMigrate = termsA.getFirst();
-        final File file = generateFile(vocabularyA);
-        migrateTermAndAssertOccurrenceMigrated(toMigrate, file);
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
+        final File file = generateFile(vocabulary);
+        migrateTermAndAssertOccurrenceMigrated(vocabulary, toMigrate, file);
     }
 
     @Test
     void migrateIdentifierMigratesOccurrenceOfTheTermInDefinition() {
-        final Term toMigrate = termsA.getFirst();
-        final Term definedTerm = termsB.getFirst();
-        migrateTermAndAssertOccurrenceMigrated(toMigrate, definedTerm);
+        final Vocabulary vocabulary = generateVocabulary();
+        final Vocabulary otherVocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
+        final Term definedTerm = generateRootTerm(otherVocabulary);
+        migrateTermAndAssertOccurrenceMigrated(vocabulary, toMigrate, definedTerm);
     }
 
     /**
      * Generates an occurrence of the {@code toMigrate} term, migrates the term, and asserts the occurrence remained in
      * the same graph and references the migrated term.
      *
+     * @param vocabulary the vocabulary of the term
      * @param toMigrate the term whose occurrence should be generated and asserted after migration
      * @param occurrenceTarget the target of the occurrence
      */
-    void migrateTermAndAssertOccurrenceMigrated(Term toMigrate, Asset<?> occurrenceTarget) {
+    private void migrateTermAndAssertOccurrenceMigrated(
+            Vocabulary vocabulary, Term toMigrate, Asset<?> occurrenceTarget) {
         final TermOccurrence occurrence = generateTermOccurrence(toMigrate, occurrenceTarget);
         final URI occurrenceGraph = TermOccurrence.resolveContext(occurrenceTarget.getUri());
         assertEquals(occurrence.resolveContext(), occurrenceGraph);
 
         assertTrue(askGraphExists(occurrenceGraph));
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.TERM, params, author, task);
@@ -505,13 +506,15 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierMigratesTermOccurrenceGraph() {
-        final Term toMigrate = termsA.getFirst();
-        final Term occurring = termsB.getFirst();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Vocabulary otherVocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
+        final Term occurring = generateRootTerm(otherVocabulary);
 
         // occurrence of another term in the definition of the migrated term
         final TermOccurrence occurrence = generateTermOccurrence(occurring, toMigrate);
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         final URI originalGraph = TermOccurrence.resolveContext(iris.originalIri());
@@ -533,10 +536,11 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierThrowsWhenTermsNewIdentifierDoesNotBelongToUnchangedVocabularyNamespace() {
-        final Term toMigrate = termsA.getFirst();
-        final String previousNamespace = vocabularyA.getPreferredNamespaceUri();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
+        final String previousNamespace = vocabulary.getPreferredNamespaceUri();
 
-        changeVocabularyNamespace(vocabularyA);
+        changeVocabularyNamespace(vocabulary);
 
         // the new identifier is outside the vocabulary namespace, which is not changed by the migration
         final IriMigrationPair iris = iriMigration(toMigrate.getUri(), previousNamespace);
@@ -550,10 +554,11 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierInternalThrowsWhenTermsNewIdentifierDoesNotBelongToNewVocabularyNamespace() {
-        final Term toMigrate = termsA.getFirst();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
 
         // the new identifier is inside the current vocabulary namespace, but outside the new one
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabularyA.getPreferredNamespaceUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary.getPreferredNamespaceUri());
         final IriMigrationParams params = new IriMigrationParams(URI.create(generateNamespace()));
 
         final TermItException e = assertThrows(
@@ -565,10 +570,11 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
     // ensures terms within invalid namespace can be migrated to a correct one
     @Test
     void migrateIdentifierDoesNotThrowWhenOriginalTermIdentifierDoesNotBelongToOriginalVocabularyNamespace() {
-        final Term toMigrate = termsA.getFirst();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
 
         // the original term identifier remains in the previous namespace
-        final String vocabularyNamespace = changeVocabularyNamespace(vocabularyA);
+        final String vocabularyNamespace = changeVocabularyNamespace(vocabulary);
 
         // the new identifier is inside the vocabulary namespace, which is not changed by the migration
         final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabularyNamespace);
@@ -579,15 +585,14 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         assertTrue(termService.find(iris.newIri()).isPresent(), "Term not migrated!");
     }
 
-    // the context is discarded, to disable rdfs inference for other tests
-    @DirtiesContext
     @ParameterizedTest
     @EnumSource(
             value = IriMigrationType.class,
             names = {"TERM", "VOCABULARY"})
     void migrateIdentifierCreatesIdentifierChangeRecordForMigratedEntity(IriMigrationType type) {
-        final Asset<?> assetToMigrate = type == IriMigrationType.TERM ? termsA.getFirst() : vocabularyA;
-        final IriMigrationPair iris = iriMigration(assetToMigrate.getUri());
+        final Vocabulary vocabulary = generateVocabulary();
+        final Asset<?> assetToMigrate = type == IriMigrationType.TERM ? generateRootTerm(vocabulary) : vocabulary;
+        final IriMigrationPair iris = iriMigration(assetToMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, type, params, author, task);
@@ -607,13 +612,12 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         assertEquals(author, record.getAuthor());
     }
 
-    // the context is discarded, to disable rdfs inference for other tests
-    @DirtiesContext
     @Test
     void migrateIdentifierCreatesIdentifierChangeRecordForTermsWhenVocabularyNamespaceIsMigrated() {
-        final Vocabulary toMigrate = vocabularyA;
+        final Vocabulary vocabulary = generateVocabulary();
+        final List<Term> originalTerms = generateTerms(vocabulary, 2);
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(generateNamespace()));
         final String newNamespace = params.preferredNamespaceUri().toString();
 
@@ -622,7 +626,7 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         // the search requires the hierarchy of change record classes from the ontology
         enableRdfsInference(em);
 
-        for (Term term : termsA) {
+        for (Term term : originalTerms) {
             final URI originalIri = term.getUri();
             final URI newIri = URI.create(newNamespace + IdentifierResolver.extractIdentifierFragment(originalIri));
 
@@ -640,16 +644,15 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         }
     }
 
-    // the context is discarded, to disable rdfs inference for other tests
-    @DirtiesContext
     @Test
     void migrateIdentifierUsesSpecifiedAuthorForAllChangeRecordsInsteadOfCurrentUser() {
+        final Vocabulary vocabulary = generateVocabulary();
+        final List<Term> originalTerms = generateTerms(vocabulary, 2);
         final User currentUser = Generator.generateUserWithId();
         transactional(() -> em.persist(currentUser));
         Environment.setCurrentUser(currentUser);
 
-        final Vocabulary toMigrate = vocabularyA;
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(generateNamespace()));
         final String newNamespace = params.preferredNamespaceUri().toString();
 
@@ -659,12 +662,12 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         enableRdfsInference(em);
 
         // change records are searched by the current identifier of the asset
-        toMigrate.setUri(iris.newIri());
-        final List<AbstractChangeRecord> vocabularyRecords = changeRecordDao.findAll(toMigrate);
+        vocabulary.setUri(iris.newIri());
+        final List<AbstractChangeRecord> vocabularyRecords = changeRecordDao.findAll(vocabulary);
         assertFalse(vocabularyRecords.isEmpty());
         vocabularyRecords.forEach(record -> assertEquals(author, record.getAuthor()));
 
-        for (Term term : termsA) {
+        for (Term term : originalTerms) {
             term.setUri(URI.create(newNamespace + IdentifierResolver.extractIdentifierFragment(term.getUri())));
             term.setVocabulary(iris.newIri());
 
@@ -674,26 +677,24 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         }
     }
 
-    // the context is discarded, to disable rdfs inference for other tests
-    @DirtiesContext
     @Test
     void migrateIdentifierCreatesPreferredNamespaceChangeRecord() {
-        final Vocabulary toMigrate = vocabularyA;
-        final String originalNamespace = toMigrate.getPreferredNamespaceUri();
+        final Vocabulary vocabulary = generateVocabulary();
+        final String originalNamespace = vocabulary.getPreferredNamespaceUri();
         assertFalse(Utils.isBlank(originalNamespace));
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(generateNamespace()));
         final String newNamespace = params.preferredNamespaceUri().toString();
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
 
         // change records are searched by the current identifier of the asset
-        toMigrate.setUri(iris.newIri());
+        vocabulary.setUri(iris.newIri());
         // the search requires the hierarchy of change record classes from the ontology
         enableRdfsInference(em);
 
-        final List<UpdateChangeRecord> records = changeRecordDao.findAll(toMigrate).stream()
+        final List<UpdateChangeRecord> records = changeRecordDao.findAll(vocabulary).stream()
                 .filter(UpdateChangeRecord.class::isInstance)
                 .map(UpdateChangeRecord.class::cast)
                 .filter(record ->
@@ -706,23 +707,22 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         assertEquals(Set.of(newNamespace), record.getNewValue());
     }
 
-    // the context is discarded, to disable rdfs inference for other tests
-    @DirtiesContext
     @Test
     void migrateIdentifierDoesNotModifyIdentifierChangeRecords() {
-        final Term toMigrate = termsA.getFirst();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
         final URI originalIri = toMigrate.getUri();
         final IriMigrationParams params = new IriMigrationParams();
 
-        final IriMigrationPair firstMigration = iriMigration(originalIri);
+        final IriMigrationPair firstMigration = iriMigration(originalIri, vocabulary);
         sut.migrateIdentifier(firstMigration, IriMigrationType.TERM, params, author, task);
 
         // a new term reuses the identifier released by the first migration
-        final Term reusingTerm = generateTerm(vocabularyA);
+        final Term reusingTerm = generateTerm(vocabulary);
         reusingTerm.setUri(originalIri);
-        termService.persistRoot(reusingTerm, vocabularyA);
+        termService.persistRoot(reusingTerm, vocabulary);
 
-        final IriMigrationPair secondMigration = iriMigration(originalIri);
+        final IriMigrationPair secondMigration = iriMigration(originalIri, vocabulary);
         sut.migrateIdentifier(secondMigration, IriMigrationType.TERM, params, author, task);
 
         // change records are searched by the current identifier of the asset
@@ -743,8 +743,11 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierThrowsWhenEntityWithTheNewIdentifierAlreadyExists() {
+        final Vocabulary vocabulary = generateVocabulary();
+        final Vocabulary otherVocabulary = generateVocabulary();
         final IriMigrationPair iris = new IriMigrationPair(
-                termsA.getFirst().getUri(), termsB.getFirst().getUri());
+                generateRootTerm(vocabulary).getUri(),
+                generateRootTerm(otherVocabulary).getUri());
         final IriMigrationParams params = new IriMigrationParams();
 
         final TermItException e = assertThrows(
@@ -755,7 +758,8 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierThrowsForVocabularyNamespaceMigrationWhenTermIsNotInVocabularyOriginalNamespace() {
-        final Term illegalTerm = termsA.getFirst();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term illegalTerm = generateRootTerm(vocabulary);
         final String namespace = generateNamespace();
         final URI termUri = URI.create(namespace + IdentifierResolver.extractIdentifierFragment(illegalTerm.getUri()));
         // prepare term that is not in the vocabulary namespace
@@ -763,7 +767,7 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         illegalTerm.setUri(termUri);
 
         final String newNamespace = generateNamespace();
-        final IriMigrationPair iris = iriMigration(vocabularyA.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(newNamespace));
 
         final TermItException e = assertThrows(
@@ -774,20 +778,21 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierModifiesVersionOfRelationToTerm() {
-        final Term toMigrate = termsA.getFirst();
-        final Term unchanged = termsA.getLast();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term toMigrate = generateRootTerm(vocabulary);
+        final Term unchanged = generateRootTerm(vocabulary);
 
-        final Snapshot vocabularySnapshot = vocabularyService.createSnapshot(vocabularyA);
+        final Snapshot vocabularySnapshot = vocabularyService.createSnapshot(vocabulary);
         final URI toMigrateSnapshot = findSnapshotOf(toMigrate.getUri());
         final URI unchangedSnapshot = findSnapshotOf(unchanged.getUri());
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.TERM, params, author, task);
 
         assertEquals(
-                vocabularyA.getUri(),
+                vocabulary.getUri(),
                 findVersionOf(vocabularySnapshot.getUri()),
                 "Vocabulary snapshot is not a version of the unchanged vocabulary!");
         assertEquals(
@@ -802,12 +807,12 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierModifiesVersionOfRelationToVocabulary() {
-        final Vocabulary toMigrate = vocabularyA;
+        final Vocabulary vocabulary = generateVocabulary();
 
-        final Snapshot snapshot = vocabularyService.createSnapshot(toMigrate);
-        assertEquals(toMigrate.getUri(), findVersionOf(snapshot.getUri()));
+        final Snapshot snapshot = vocabularyService.createSnapshot(vocabulary);
+        assertEquals(vocabulary.getUri(), findVersionOf(snapshot.getUri()));
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
@@ -820,18 +825,19 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierDoesNotModifyCustomAttributeUsageInSnapshot() {
+        final Vocabulary vocabulary = generateVocabulary();
         final CustomAttribute toMigrate = generateCustomAttribute();
         // literal value of the custom attribute
         final Set<Object> value = Set.of("Value of migrated attribute");
 
-        final Term term = termsA.getFirst();
+        final Term term = generateRootTerm(vocabulary);
         term.setProperties(new HashMap<>(Map.of(toMigrate.getUri().toString(), value)));
         termService.update(term);
 
-        vocabularyService.createSnapshot(vocabularyA);
+        vocabularyService.createSnapshot(vocabulary);
         final URI termSnapshot = findSnapshotOf(term.getUri());
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.CUSTOM_ATTRIBUTE, params, author, task);
@@ -846,18 +852,19 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierDoesNotModifyCustomAttributeValueInSnapshot() {
+        final Vocabulary vocabulary = generateVocabulary();
         final CustomAttribute attribute = generateCustomAttribute();
-        final Term toMigrate = termsA.getFirst();
+        final Term toMigrate = generateRootTerm(vocabulary);
 
-        final Term term = termsA.getLast();
+        final Term term = generateRootTerm(vocabulary);
         // value of the custom attribute is reference to a term that will be migrated (toMigrate)
         term.setProperties(new HashMap<>(Map.of(attribute.getUri().toString(), Set.of(toMigrate.getUri()))));
         termService.update(term);
 
-        vocabularyService.createSnapshot(vocabularyA);
+        vocabularyService.createSnapshot(vocabulary);
         final URI termSnapshot = findSnapshotOf(term.getUri());
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(toMigrate.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         sut.migrateIdentifier(iris, IriMigrationType.TERM, params, author, task);
@@ -873,9 +880,10 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierThrowsForIdentifierOfVocabularySnapshot() {
-        vocabularyService.createSnapshot(vocabularyA);
-        final URI vocabularySnapshot = findSnapshotOf(vocabularyA.getUri());
-        final IriMigrationPair iris = iriMigration(vocabularySnapshot);
+        final Vocabulary vocabulary = generateVocabulary();
+        vocabularyService.createSnapshot(vocabulary);
+        final URI vocabularySnapshot = findSnapshotOf(vocabulary.getUri());
+        final IriMigrationPair iris = iriMigration(vocabularySnapshot, vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         final TermItException e = assertThrows(
@@ -886,9 +894,11 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierThrowsForIdentifierOfTermSnapshot() {
-        vocabularyService.createSnapshot(vocabularyA);
-        final URI termSnapshot = findSnapshotOf(termsA.getFirst().getUri());
-        final IriMigrationPair iris = iriMigration(termSnapshot);
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term term = generateRootTerm(vocabulary);
+        vocabularyService.createSnapshot(vocabulary);
+        final URI termSnapshot = findSnapshotOf(term.getUri());
+        final IriMigrationPair iris = iriMigration(termSnapshot, vocabulary);
         final IriMigrationParams params = new IriMigrationParams();
 
         final TermItException e = assertThrows(
@@ -897,12 +907,12 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         assertTrue(e.getMessage().contains("snapshot"));
     }
 
-    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
     @Test
     void migrationIsReversible() {
-        final Vocabulary toMigrate = vocabularyA;
-        final URI originalNamespace = URI.create(toMigrate.getPreferredNamespaceUri());
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final Vocabulary vocabulary = generateVocabulary();
+        final List<Term> originalTerms = generateTerms(vocabulary, 2);
+        final URI originalNamespace = URI.create(vocabulary.getPreferredNamespaceUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(generateNamespace()));
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
@@ -914,20 +924,19 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
         assertTrue(askGraphExists(iris.originalIri()));
         assertFalse(askGraphExists(iris.newIri()));
+        originalTerms.stream().map(HasIdentifier::getUri).forEach(termService::findRequired);
     }
 
-    // the context is discarded, to disable rdfs inference for other tests
-    @DirtiesContext
     @Test
     void migrateIdentifierMigratesChangedEntityOfChangeRecords() {
-        final Vocabulary toMigrate = vocabularyA;
-        final Term term = termsA.getFirst();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term term = generateRootTerm(vocabulary);
         final URI originalTermIri = term.getUri();
 
         final List<AbstractChangeRecord> records = generateChangeRecordsOfEveryType(term);
         transactional(() -> records.forEach(record -> changeRecordDao.persist(record, term)));
 
-        final IriMigrationPair iris = iriMigration(toMigrate.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(generateNamespace()));
         final String newNamespace = params.preferredNamespaceUri().toString();
 
@@ -957,27 +966,29 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierRemovesOriginalNamespaceFromTermWhenNewNamespaceIsPrefixOfOriginalNamespace() {
+        final Vocabulary vocabulary = generateVocabulary();
+        final List<Term> originalTerms = generateTerms(vocabulary, 2);
         final String newNamespace = generateNamespace();
         final String originalNamespace = newNamespace + "path/";
 
         // prepare the vocabulary with namespace whose prefix is the new namespace
         transactional(() -> {
-            final Vocabulary managed = vocabularyRepositoryService.findRequired(vocabularyA.getUri());
+            final Vocabulary managed = vocabularyRepositoryService.findRequired(vocabulary.getUri());
             managed.setPreferredNamespaceUri(originalNamespace);
             // persisted by jopa at the end of transaction
         });
-        vocabularyA.setPreferredNamespaceUri(originalNamespace);
+        vocabulary.setPreferredNamespaceUri(originalNamespace);
 
         // prepare terms in the original namespace
         final Map<URI, String> originalIrisToFragments = new HashMap<>();
-        transactional(() -> termsA.forEach(term -> {
+        transactional(() -> originalTerms.forEach(term -> {
             final String fragment = IdentifierResolver.extractIdentifierFragment(term.getUri());
             final URI originalIri = URI.create(originalNamespace + fragment);
             iriMigrationDao.migrateIdentifier(new IriMigrationPair(term.getUri(), originalIri));
             originalIrisToFragments.put(originalIri, fragment);
         }));
 
-        final IriMigrationPair iris = iriMigration(vocabularyA.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(newNamespace));
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
@@ -992,17 +1003,18 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierDoesNotMigrateTermsAlreadyInNewNamespaceWhenOriginalNamespaceIsPrefixOfNewNamespace() {
-        final String originalNamespace = vocabularyA.getPreferredNamespaceUri();
+        final Vocabulary vocabulary = generateVocabulary();
+        final Term termToMigrate = generateRootTerm(vocabulary);
+        final String originalNamespace = vocabulary.getPreferredNamespaceUri();
         final String newNamespace = originalNamespace + "path/";
-        final Term alreadyMigrated = termsA.getFirst();
+        final Term alreadyMigrated = generateRootTerm(vocabulary);
         final String fragment = IdentifierResolver.extractIdentifierFragment(alreadyMigrated.getUri());
         final URI alreadyMigratedUri = URI.create(newNamespace + fragment);
         // prepare already migrated term
         transactional(() ->
                 iriMigrationDao.migrateIdentifier(new IriMigrationPair(alreadyMigrated.getUri(), alreadyMigratedUri)));
-        alreadyMigrated.setUri(alreadyMigratedUri);
 
-        final IriMigrationPair iris = iriMigration(vocabularyA.getUri());
+        final IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         final IriMigrationParams params = new IriMigrationParams(URI.create(newNamespace));
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
@@ -1010,23 +1022,28 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
         assertTrue(
                 termService.find(URI.create(newNamespace + "path/" + fragment)).isEmpty(),
                 "Term already in the new namespace was migrated again!");
-        assertTrue(termService.find(alreadyMigratedUri).isPresent());
-        assertEquals(0, findIdentifierChangeRecords(alreadyMigrated).size());
+        final Term unchanged = termService.findRequired(alreadyMigratedUri);
+        assertEquals(iris.newIri(), unchanged.getVocabulary());
+        final String termFragment = IdentifierResolver.extractIdentifierFragment(termToMigrate.getUri());
+        assertTrue(termService.find(URI.create(newNamespace + termFragment)).isPresent());
+        enableRdfsInference(em);
+        assertTrue(findIdentifierChangeRecords(unchanged).isEmpty());
     }
 
     @Test
     void migrateIdentifierChangesIdentifierFoVocabularyWithoutPreferredNamespace() {
-        IriMigrationPair iris = iriMigration(vocabularyA.getUri());
+        final Vocabulary vocabulary = generateVocabulary();
+        IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         IriMigrationParams params = new IriMigrationParams();
 
-        vocabularyA.setPreferredNamespaceUri(null);
+        vocabulary.setPreferredNamespaceUri(null);
         transactional(() -> {
-            final Vocabulary managed = vocabularyRepositoryService.findRequired(vocabularyA.getUri());
+            final Vocabulary managed = vocabularyRepositoryService.findRequired(vocabulary.getUri());
             managed.setPreferredNamespaceUri(null);
             // persisted by jopa at the end of transaction
         });
 
-        assertNull(vocabularyService.findRequired(vocabularyA.getUri()).getPreferredNamespaceUri());
+        assertNull(vocabularyService.findRequired(vocabulary.getUri()).getPreferredNamespaceUri());
 
         sut.migrateIdentifier(iris, IriMigrationType.VOCABULARY, params, author, task);
 
@@ -1037,17 +1054,18 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierThrowInvalidParameterForVocabularyWithoutNamespaceWhenNewNamespaceIsPresent() {
-        IriMigrationPair iris = iriMigration(vocabularyA.getUri());
+        final Vocabulary vocabulary = generateVocabulary();
+        IriMigrationPair iris = iriMigration(vocabulary.getUri(), vocabulary);
         IriMigrationParams params = new IriMigrationParams(URI.create(generateNamespace()));
 
-        vocabularyA.setPreferredNamespaceUri(null);
+        vocabulary.setPreferredNamespaceUri(null);
         transactional(() -> {
-            final Vocabulary managed = vocabularyRepositoryService.findRequired(vocabularyA.getUri());
+            final Vocabulary managed = vocabularyRepositoryService.findRequired(vocabulary.getUri());
             managed.setPreferredNamespaceUri(null);
             // persisted by jopa at the end of transaction
         });
 
-        assertNull(vocabularyService.findRequired(vocabularyA.getUri()).getPreferredNamespaceUri());
+        assertNull(vocabularyService.findRequired(vocabulary.getUri()).getPreferredNamespaceUri());
 
         final TermItException e = assertThrows(
                 InvalidParameterException.class,
@@ -1114,39 +1132,41 @@ class IriMigrationRepositoryServiceTest extends BaseServiceTestRunner {
 
     @Test
     void migrateIdentifierMigratesUnorderedCollectionIdentifier() {
-        final TermCollection collection = Generator.generateTermCollection(vocabularyA, termsA);
-        collectionService.persist(collection, vocabularyA);
+        final Vocabulary vocabulary = generateVocabulary();
+        final List<Term> originalTerms = generateTerms(vocabulary, 2);
+        final TermCollection collection = Generator.generateTermCollection(vocabulary, originalTerms);
+        collectionService.persist(collection, vocabulary);
 
-        assertTrue(collectionService
-                .findUnordered(collection.getUri(), vocabularyA)
-                .isPresent());
-        final IriMigrationPair iris = iriMigration(collection.getUri());
+        assertTrue(
+                collectionService.findUnordered(collection.getUri(), vocabulary).isPresent());
+        final IriMigrationPair iris = iriMigration(collection.getUri(), vocabulary);
         sut.migrateIdentifier(iris, IriMigrationType.SKOS_COLLECTION, new IriMigrationParams(), author, task);
 
-        assertTrue(collectionService
-                .findUnordered(collection.getUri(), vocabularyA)
-                .isEmpty());
+        assertTrue(
+                collectionService.findUnordered(collection.getUri(), vocabulary).isEmpty());
         final TermCollection migrated =
-                collectionService.findUnordered(iris.newIri(), vocabularyA).orElseThrow();
+                collectionService.findUnordered(iris.newIri(), vocabulary).orElseThrow();
         assertEquals(collection.getLabel(), migrated.getLabel());
         assertEquals(collection.getMembers(), migrated.getMembers());
     }
 
     @Test
     void migrateIdentifierMigratesOrderedCollectionIdentifier() {
+        final Vocabulary vocabulary = generateVocabulary();
+        final List<Term> originalTerms = generateTerms(vocabulary, 2);
         enableRdfsInference(em); // required to infer ordered collection is subclass of collection
-        final OrderedTermCollection collection = Generator.generateOrderedTermCollection(vocabularyA, termsA);
-        collectionService.persist(collection, vocabularyA);
+        final OrderedTermCollection collection = Generator.generateOrderedTermCollection(vocabulary, originalTerms);
+        collectionService.persist(collection, vocabulary);
 
         assertTrue(
-                collectionService.findOrdered(collection.getUri(), vocabularyA).isPresent());
-        final IriMigrationPair iris = iriMigration(collection.getUri());
+                collectionService.findOrdered(collection.getUri(), vocabulary).isPresent());
+        final IriMigrationPair iris = iriMigration(collection.getUri(), vocabulary);
         sut.migrateIdentifier(iris, IriMigrationType.SKOS_COLLECTION, new IriMigrationParams(), author, task);
 
         assertTrue(
-                collectionService.findOrdered(collection.getUri(), vocabularyA).isEmpty());
+                collectionService.findOrdered(collection.getUri(), vocabulary).isEmpty());
         final OrderedTermCollection migrated =
-                collectionService.findOrdered(iris.newIri(), vocabularyA).orElseThrow();
+                collectionService.findOrdered(iris.newIri(), vocabulary).orElseThrow();
         assertEquals(collection.getLabel(), migrated.getLabel());
         assertEquals(collection.getMembers(), migrated.getMembers());
     }

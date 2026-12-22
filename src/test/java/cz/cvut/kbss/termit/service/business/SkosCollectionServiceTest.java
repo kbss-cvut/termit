@@ -40,6 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SkosCollectionServiceTest extends BaseServiceTestRunner {
 
+    private static boolean modelLoaded = false;
+
     @Autowired
     private EntityManager em;
 
@@ -64,7 +66,10 @@ class SkosCollectionServiceTest extends BaseServiceTestRunner {
 
     @BeforeEach
     void setUp() {
-        enableRdfsInference(em);
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
         vocabulary = Generator.generateVocabularyWithId();
         collection = Generator.generateTermCollection(vocabulary);
         collection.setMembers(new HashSet<>());

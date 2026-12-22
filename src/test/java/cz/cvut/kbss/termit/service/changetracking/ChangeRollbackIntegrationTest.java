@@ -52,6 +52,8 @@ import static org.mockito.Mockito.verify;
 
 class ChangeRollbackIntegrationTest extends BaseServiceTestRunner {
 
+    private static boolean modelLoaded = false;
+
     @Autowired
     private EntityManager em;
 
@@ -94,7 +96,10 @@ class ChangeRollbackIntegrationTest extends BaseServiceTestRunner {
 
     @BeforeEach
     void setUp() {
-        enableRdfsInference(em);
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
 
         final User author = Generator.generateUserWithId();
         author.addType(UserRole.ADMIN.getType());

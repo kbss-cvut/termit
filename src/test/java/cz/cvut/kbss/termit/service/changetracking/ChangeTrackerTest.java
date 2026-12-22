@@ -70,6 +70,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChangeTrackerTest extends BaseServiceTestRunner {
 
+    private static boolean modelLoaded = false;
+
     @Autowired
     private EntityManager em;
 
@@ -85,6 +87,10 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
 
     @BeforeEach
     void setUp() {
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
         this.author = Generator.generateUserWithId();
         Environment.setCurrentUser(author);
         this.vocabulary = Generator.generateVocabularyWithId();
@@ -96,7 +102,6 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
 
     @Test
     void onAssetPersistEventStoresCreationChangeRecordInRepository() {
-        enableRdfsInference(em);
         final Term newTerm = Generator.generateTermWithId();
         newTerm.setVocabulary(vocabulary.getUri());
         transactional(() -> {
@@ -124,7 +129,6 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
 
     @Test
     void onAssetUpdateEventEventDoesNothingWhenAssetDidNotChange() {
-        enableRdfsInference(em);
         final Term original = Generator.generateTermWithId();
         original.setVocabulary(vocabulary.getUri());
         transactional(() -> em.persist(original, descriptorFactory.termDescriptor(original)));
@@ -137,7 +141,6 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
 
     @Test
     void onAssetUpdateEventRecordsSingleChangeToLiteralAttribute() {
-        enableRdfsInference(em);
         final Term original = Generator.generateTermWithId();
         original.setVocabulary(vocabulary.getUri());
         transactional(() -> em.persist(original, descriptorFactory.termDescriptor(vocabulary)));
@@ -158,7 +161,6 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
 
     @Test
     void onAssetUpdateEventRecordsMultipleChangesToAttributes() {
-        enableRdfsInference(em);
         final Term original = Generator.generateTermWithId();
         original.setVocabulary(vocabulary.getUri());
         transactional(() -> em.persist(original, descriptorFactory.termDescriptor(vocabulary)));
@@ -198,7 +200,6 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
     @MethodSource("changesOfCollectionType")
     void onCollectionTypeUpdateEventRecordsChangeToCollectionType(
             SkosCollection<?> original, SkosCollection<?> updated) {
-        enableRdfsInference(em);
         assertNotEquals(original.isOrdered(), updated.isOrdered());
         updated.setUri(original.getUri());
 
@@ -220,13 +221,9 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
 
     @Test
     void onAssetUpdateEventPersistsOrderedCollectionMembersUpdateChangeRecord() {
-        enableRdfsInference(em);
-
         OrderedTermCollection collection = Generator.generateOrderedTermCollection(vocabulary);
         final List<URI> originalMembers = List.copyOf(collection.getMembers());
-        transactional(() -> {
-            em.persist(collection, descriptorFactory.vocabularyDescriptor(vocabulary));
-        });
+        transactional(() -> em.persist(collection, descriptorFactory.vocabularyDescriptor(vocabulary)));
 
         collection.getMembers().remove(3);
         collection.getMembers().add(Generator.generateUri());
@@ -250,12 +247,8 @@ class ChangeTrackerTest extends BaseServiceTestRunner {
 
     @Test
     void onAssetUpdateEventPersistsChangeRecordsForCollectionLabelAndMembers() {
-        enableRdfsInference(em);
-
         OrderedTermCollection collection = Generator.generateOrderedTermCollection(vocabulary);
-        transactional(() -> {
-            em.persist(collection, descriptorFactory.vocabularyDescriptor(vocabulary));
-        });
+        transactional(() -> em.persist(collection, descriptorFactory.vocabularyDescriptor(vocabulary)));
 
         collection.getMembers().remove(3);
         collection.getMembers().add(Generator.generateUri());

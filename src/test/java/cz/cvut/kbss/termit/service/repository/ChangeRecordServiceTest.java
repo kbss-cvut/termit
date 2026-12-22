@@ -44,6 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChangeRecordServiceTest extends BaseServiceTestRunner {
 
+    private static boolean modelLoaded = false;
+
     @Autowired
     private EntityManager em;
 
@@ -69,11 +71,14 @@ class ChangeRecordServiceTest extends BaseServiceTestRunner {
             em.persist(author);
             em.persist(asset, descriptorFactory.vocabularyDescriptor(asset));
         });
+        if (!modelLoaded) {
+            enableRdfsInference(em);
+            modelLoaded = true;
+        }
     }
 
     @Test
     void getChangesReturnsChangesForSpecifiedAsset() {
-        enableRdfsInference(em);
         final List<AbstractChangeRecord> records = generateChanges();
         records.sort(Comparator.comparing(AbstractChangeRecord::getTimestamp).reversed());
 
@@ -83,8 +88,6 @@ class ChangeRecordServiceTest extends BaseServiceTestRunner {
 
     @Test
     void getChangesAddsReversibleTypesForReturnedReversibleChanges() {
-        enableRdfsInference(em);
-
         final List<AbstractChangeRecord> result = sut.getChanges(asset);
 
         // all change records generated are updates of title, which are reversible
@@ -103,9 +106,7 @@ class ChangeRecordServiceTest extends BaseServiceTestRunner {
                     return r;
                 })
                 .collect(Collectors.toList());
-        transactional(() -> {
-            records.forEach(r -> dao.persist(r, asset));
-        });
+        transactional(() -> records.forEach(r -> dao.persist(r, asset)));
         return records;
     }
 }
