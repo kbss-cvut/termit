@@ -208,7 +208,7 @@ public class ResourceService
     }
 
     private TypeAwareResource processContent(TypeAwareResource resource, ResourceRetrievalSpecification retrievalSpecification) {
-        if (!retrievalSpecification.withoutUnconfirmedOccurrences() && !retrievalSpecification.withAnnotationStyles()) {
+        if (!retrievalSpecification.withoutUnconfirmedOccurrences() && !retrievalSpecification.withTermOccurrenceStyles()) {
             return resource;
         }
         try {
@@ -219,7 +219,7 @@ public class ResourceService
                 LOG.trace("Removing unconfirmed occurrences from file {}.", resource.getFilename());
                 new UnconfirmedTermOccurrenceRemover().process(doc);
             }
-            if (retrievalSpecification.withAnnotationStyles()) {
+            if (retrievalSpecification.withTermOccurrenceStyles()) {
                 LOG.trace("Adding term occurrence highlight styles to file {}.", resource.getFilename());
                 new TermOccurrenceHighlightStylesAdder().process(doc);
             }
