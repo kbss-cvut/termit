@@ -55,7 +55,7 @@ class UnconfirmedTermOccurrenceRemoverTest {
         final Document doc = Jsoup.parse(input.getInputStream(), StandardCharsets.UTF_8.name(), "");
         new UnconfirmedTermOccurrenceRemover().process(doc);
 
-        assertFalse(
-                doc.select("span[resource='http://onto.fel.cvut.cz/ontologies/mpp/domains/uzemni-plan']").isEmpty());
+        assertFalse(doc.select("span[resource='http://onto.fel.cvut.cz/ontologies/mpp/domains/uzemni-plan']")
+                .isEmpty());
     }
 }

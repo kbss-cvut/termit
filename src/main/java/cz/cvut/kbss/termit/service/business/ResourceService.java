@@ -41,16 +41,12 @@ import cz.cvut.kbss.termit.service.document.ResourceRetrievalSpecification;
 import cz.cvut.kbss.termit.service.document.TextAnalysisService;
 import cz.cvut.kbss.termit.service.document.backup.BackupFile;
 import cz.cvut.kbss.termit.service.document.backup.DocumentBackupManager;
-import cz.cvut.kbss.termit.service.document.html.TermOccurrenceHighlightStylesAdder;
-import cz.cvut.kbss.termit.service.document.html.UnconfirmedTermOccurrenceRemover;
+import cz.cvut.kbss.termit.service.document.html.RetrievedHtmlResourceModifier;
 import cz.cvut.kbss.termit.service.repository.ChangeRecordService;
 import cz.cvut.kbss.termit.service.repository.ResourceRepositoryService;
 import cz.cvut.kbss.termit.util.Configuration;
-import cz.cvut.kbss.termit.util.TypeAwareByteArrayResource;
 import cz.cvut.kbss.termit.util.TypeAwareResource;
 import cz.cvut.kbss.termit.util.throttle.Throttle;
-import jakarta.annotation.Nonnull;
-import org.jsoup.Jsoup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,14 +58,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.BufferedWriter;
-import java.io.ByteArrayOutputStream;
+import jakarta.annotation.Nonnull;
+
 import java.io.FileInputStream;
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStreamWriter;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -80,9 +73,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Interface of business logic concerning resources.
- */
+/** Interface of business logic concerning resources. */
 @Service
 public class ResourceService
         implements SupportsLastModification, ChangeRecordProvider<Resource>, ApplicationEventPublisherAware {
@@ -108,11 +99,15 @@ public class ResourceService
     private ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    public ResourceService(ResourceRepositoryService repositoryService, DocumentManager documentManager,
-                           DocumentBackupManager documentBackupManager,
-                           TextAnalysisService textAnalysisService, VocabularyService vocabularyService,
-                           ChangeRecordService changeRecordService, Configuration config,
-                           AnnotationGenerator annotationGenerator) {
+    public ResourceService(
+            ResourceRepositoryService repositoryService,
+            DocumentManager documentManager,
+            DocumentBackupManager documentBackupManager,
+            TextAnalysisService textAnalysisService,
+            VocabularyService vocabularyService,
+            ChangeRecordService changeRecordService,
+            Configuration config,
+            AnnotationGenerator annotationGenerator) {
         this.repositoryService = repositoryService;
         this.documentManager = documentManager;
         this.documentBackupManager = documentBackupManager;
@@ -123,9 +118,7 @@ public class ResourceService
         this.annotationGenerator = annotationGenerator;
     }
 
-    /**
-     * Ensures that document gets removed during Vocabulary removal
-     */
+    /** Ensures that document gets removed during Vocabulary removal */
     @Transactional
     @EventListener
     public void onVocabularyRemoval(VocabularyWillBeRemovedEvent event) {
@@ -138,8 +131,9 @@ public class ResourceService
 
     /**
      * Removes resource with the specified identifier.
-     * <p>
-     * Resource removal also involves cleanup of annotations and term occurrences associated with it.
+     *
+     * <p>Resource removal also involves cleanup of annotations and term occurrences associated with it.
+     *
      * <p>
      *
      * @param toRemove a resource to remove
@@ -163,9 +157,9 @@ public class ResourceService
 
     /**
      * Checks whether content is stored for the specified resource.
-     * <p>
-     * Note that content is typically stored only for {@link File}s, so this method will return false for any other type
-     * of {@link Resource}.
+     *
+     * <p>Note that content is typically stored only for {@link File}s, so this method will return false for any other
+     * type of {@link Resource}.
      *
      * @param resource Resource whose content existence is to be verified
      * @return Whether content is stored
@@ -177,28 +171,29 @@ public class ResourceService
 
     /**
      * Gets content of the specified resource.
-     * <p>
-     * The {@link ResourceRetrievalSpecification} argument provides further parameterization of the content to
+     *
+     * <p>The {@link ResourceRetrievalSpecification} argument provides further parameterization of the content to
      * retrieve.
-     * <p>
-     * If the timestamp specified by {@code retrievalSpecification} is older than the first version of the specified
+     *
+     * <p>If the timestamp specified by {@code retrievalSpecification} is older than the first version of the specified
      * resource, this version is returned. Similarly, if the timestamp is later than the most recent backup of the
      * resource, the current version is returned.
      *
-     * @param resource               Resource whose content should be retrieved
+     * @param resource Resource whose content should be retrieved
      * @param retrievalSpecification Specification of the result
      * @return Representation of the resource content
      * @throws UnsupportedAssetOperationException When content of the specified resource cannot be retrieved
-     * @throws NotFoundException                  When the specified resource has no content stored
+     * @throws NotFoundException When the specified resource has no content stored
      */
     public TypeAwareResource getContent(Resource resource, ResourceRetrievalSpecification retrievalSpecification) {
         Objects.requireNonNull(resource);
         verifyFileOperationPossible(resource, "Content retrieval");
         final File file = (File) resource;
-        TypeAwareResource result = retrievalSpecification.at()
-                                                         .map(instant -> documentManager.getAsResource(file, instant))
-                                                         .orElseGet(() -> documentManager.getAsResource(file));
-        return processContent(result, retrievalSpecification);
+        TypeAwareResource result = retrievalSpecification
+                .at()
+                .map(instant -> documentManager.getAsResource(file, instant))
+                .orElseGet(() -> documentManager.getAsResource(file));
+        return new RetrievedHtmlResourceModifier().processContent(result, retrievalSpecification);
     }
 
     private void verifyFileOperationPossible(Resource resource, String operation) {
@@ -207,39 +202,11 @@ public class ResourceService
         }
     }
 
-    private TypeAwareResource processContent(TypeAwareResource resource, ResourceRetrievalSpecification retrievalSpecification) {
-        if (!retrievalSpecification.withoutUnconfirmedOccurrences() && !retrievalSpecification.withTermOccurrenceStyles()) {
-            return resource;
-        }
-        try {
-            final org.jsoup.nodes.Document doc = Jsoup.parse(resource.getInputStream(), StandardCharsets.UTF_8.name(),
-                                                             "");
-            doc.outputSettings().prettyPrint(false);
-            if (retrievalSpecification.withoutUnconfirmedOccurrences()) {
-                LOG.trace("Removing unconfirmed occurrences from file {}.", resource.getFilename());
-                new UnconfirmedTermOccurrenceRemover().process(doc);
-            }
-            if (retrievalSpecification.withTermOccurrenceStyles()) {
-                LOG.trace("Adding term occurrence highlight styles to file {}.", resource.getFilename());
-                new TermOccurrenceHighlightStylesAdder().process(doc);
-            }
-            final ByteArrayOutputStream out = new ByteArrayOutputStream();
-            final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out));
-            writer.write(doc.toString()); // Write modified HTML to output stream
-            writer.close();
-            return new TypeAwareByteArrayResource(out.toByteArray(), resource.getMediaType().orElse(null),
-                                                  resource.getFileExtension().orElse(null));
-        } catch (IOException e) {
-            LOG.error("Unable to process resource content. Returning unprocessed version.", e);
-            return resource;
-        }
-    }
-
     /**
      * Saves content of the specified resource.
      *
      * @param resource Domain resource associated with the content
-     * @param content  Resource content
+     * @param content Resource content
      * @param saveReason Reason for saving the file content
      * @throws UnsupportedAssetOperationException If content saving is not supported for the specified resource
      */
@@ -262,8 +229,8 @@ public class ResourceService
 
     /**
      * Retrieves files contained in the specified document.
-     * <p>
-     * The files are sorted by their label (ascending).
+     *
+     * <p>The files are sorted by their label (ascending).
      *
      * @param document Document resource
      * @return Files in the document
@@ -288,7 +255,7 @@ public class ResourceService
      * Adds the specified file to the specified document and persists it.
      *
      * @param document Document into which the file should be added
-     * @param file     The file to add and save
+     * @param file The file to add and save
      * @throws UnsupportedAssetOperationException If the specified resource is not a Document
      */
     @Transactional
@@ -329,11 +296,11 @@ public class ResourceService
 
     /**
      * Executes text analysis on the specified resource's content.
-     * <p>
-     * The specified vocabulary identifiers represent sources of Terms for the text analysis. If not provided, it is
+     *
+     * <p>The specified vocabulary identifiers represent sources of Terms for the text analysis. If not provided, it is
      * assumed the file belongs to a Document associated with a Vocabulary which will be used as the Term source.
      *
-     * @param resource     Resource to analyze
+     * @param resource Resource to analyze
      * @param vocabularies Set of identifiers of vocabularies to use as Term sources for the analysis. Possibly empty
      * @throws UnsupportedAssetOperationException If text analysis is not supported for the specified resource
      */
@@ -350,9 +317,10 @@ public class ResourceService
                 throw new UnsupportedAssetOperationException(
                         "Cannot analyze file without specifying vocabulary context.");
             }
-            textAnalysisService.analyzeFile(file,
-                                            includeImportedVocabularies(
-                                                    Collections.singleton(file.getDocument().getVocabulary())));
+            textAnalysisService.analyzeFile(
+                    file,
+                    includeImportedVocabularies(
+                            Collections.singleton(file.getDocument().getVocabulary())));
         } else {
             textAnalysisService.analyzeFile(file, includeImportedVocabularies(vocabularies));
         }
@@ -382,8 +350,9 @@ public class ResourceService
      * @throws NotFoundException When no text analysis record exists for the specified resource
      */
     public TextAnalysisRecord findLatestTextAnalysisRecord(Resource resource) {
-        return textAnalysisService.findLatestAnalysisRecord(resource).orElseThrow(
-                () -> new NotFoundException("No text analysis record exists for " + resource));
+        return textAnalysisService
+                .findLatestAnalysisRecord(resource)
+                .orElseThrow(() -> new NotFoundException("No text analysis record exists for " + resource));
     }
 
     public Resource findRequired(URI id) {
@@ -440,6 +409,7 @@ public class ResourceService
 
     /**
      * Lists all backups available for the specified {@code asset}.
+     *
      * @param asset The file whose backups to list
      * @return the list of all backups
      */
@@ -447,12 +417,14 @@ public class ResourceService
     public List<FileBackupDto> getBackupFiles(Resource asset) {
         verifyFileOperationPossible(asset, "Listing file backups");
         final File file = (File) asset;
-        return documentBackupManager.getBackups(file, null).stream().map(FileBackupDto::new).toList();
+        return documentBackupManager.getBackups(file, null).stream()
+                .map(FileBackupDto::new)
+                .toList();
     }
 
     /**
-     * Restores a backup for the given resource from the given timestamp.
-     * If no backup was created at the exact timestamp, the closest newest backup is restored.
+     * Restores a backup for the given resource from the given timestamp. If no backup was created at the exact
+     * timestamp, the closest newest backup is restored.
      *
      * @param resource the resource for which the backup should be restored; must be a {@link File}
      * @param backupTimestamp the timestamp of the desired backup to restore

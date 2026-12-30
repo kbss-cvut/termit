@@ -22,9 +22,7 @@ import org.jsoup.nodes.Node;
 import org.jsoup.select.Elements;
 import org.jspecify.annotations.NonNull;
 
-/**
- * Removes unconfirmed term occurrences from content.
- */
+/** Removes unconfirmed term occurrences from content. */
 public class UnconfirmedTermOccurrenceRemover implements HtmlResourceContentProcessor {
 
     @Override
