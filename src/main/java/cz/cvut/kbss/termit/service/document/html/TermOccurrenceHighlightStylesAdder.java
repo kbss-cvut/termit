@@ -1,17 +1,16 @@
 package cz.cvut.kbss.termit.service.document.html;
 
-import jakarta.annotation.Nonnull;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.springframework.core.io.ClassPathResource;
+
+import jakarta.annotation.Nonnull;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Adds CSS styles highlighting term occurrences in HTML.
- */
+/** Adds CSS styles highlighting term occurrences in HTML. */
 public class TermOccurrenceHighlightStylesAdder implements HtmlResourceContentProcessor {
 
     private static final String STYLESHEET = "term-occurrence-highlights.css";
