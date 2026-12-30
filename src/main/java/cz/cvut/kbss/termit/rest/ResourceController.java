@@ -151,13 +151,13 @@ public class ResourceController extends BaseController {
             @RequestParam(name = "withoutUnconfirmedOccurrences",
                           required = false) boolean withoutUnconfirmedOccurrences,
     @Parameter(description = "Whether to return the content with CSS styles highlighting term occurrences")
-    @RequestParam(name = "withAnnotationStyles", required = false) boolean withAnnotationStyles) {
+    @RequestParam(name = "withTermOccurrenceStyles", required = false) boolean withTermOccurrenceStyles) {
         final Resource resource = getResource(localName, namespace);
         try {
             final Optional<Instant> timestamp = at.map(RestUtils::parseTimestamp);
             final TypeAwareResource content = resourceService.getContent(resource,
                     new ResourceRetrievalSpecification(timestamp,
-                            withoutUnconfirmedOccurrences, withAnnotationStyles));
+                                                       withoutUnconfirmedOccurrences, withTermOccurrenceStyles));
             final ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                                                                      .contentLength(content.contentLength())
                                                                      .contentType(MediaType.parseMediaType(

@@ -3,6 +3,9 @@ package cz.cvut.kbss.termit.service.document.html;
 import jakarta.annotation.Nonnull;
 import org.jsoup.nodes.Document;
 
+/**
+ * Processes HTML document content.
+ */
 public interface HtmlResourceContentProcessor {
 
     /**

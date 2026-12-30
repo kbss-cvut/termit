@@ -1,0 +1,85 @@
+/* Styles for annotated HTML to make it look like in TermIt annotator view. */
+.assigned-term-occurrence,
+:where(
+  :not(#root.app-container *)[about]:is(
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/term-occurrence"],
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/pojem/výskyt-termu"],
+    [typeof$=":term-occurrence"],
+    [typeof$=":pojem/výskyt-termu"]
+  )[resource]:not([resource=""])
+) {
+  background: rgba(188, 239, 184, 0.8);
+  border: 0.15rem solid green;
+}
+
+.suggested-term-occurrence,
+:where(
+  :not(#root.app-container *)[about]:is(
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/term-occurrence"],
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/pojem/výskyt-termu"],
+    [typeof$=":term-occurrence"],
+    [typeof$=":pojem/výskyt-termu"]
+  ):not([resource]:not([resource=""]))
+) {
+  background: rgba(239, 207, 184, 0.8);
+}
+
+.invalid-term-occurrence {
+  background: rgba(239, 66, 24, 0.7);
+  border: 0.15em solid rgb(239, 69, 27);
+}
+
+.loading-term-occurrence {
+  background: #e9eaec;
+}
+
+.assigned-term-occurrence.proposed-occurrence,
+:where(
+  :not(#root.app-container *)[about]:is(
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/term-occurrence"],
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/pojem/výskyt-termu"],
+    [typeof$=":term-occurrence"],
+    [typeof$=":pojem/výskyt-termu"]
+  )[resource]:not([resource=""])[score]:not([score=""])
+) {
+  background: none;
+  border: 0.15em dashed green;
+}
+
+.suggested-term-occurrence.proposed-occurrence,
+:where(
+  :not(#root.app-container *)[about]:is(
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/term-occurrence"],
+    [typeof="http://onto.fel.cvut.cz/ontologies/application/termit/pojem/výskyt-termu"],
+    [typeof$=":term-occurrence"],
+    [typeof$=":pojem/výskyt-termu"]
+  ):not([resource]:not([resource=""]))[score]:not([score=""])
+) {
+  background: none;
+  border: 0.15em dashed rgb(239, 69, 27);
+}
+
+.invalid-term-occurrence.proposed-occurrence {
+  border: 0.15em dotted rgb(239, 14, 0);
+}
+
+.loading-term-occurrence.proposed-occurrence {
+  border: 0.15em dotted rgb(239, 173, 62);
+}
+
+.term-definition {
+  background: rgba(80, 200, 255, 0.8);
+}
+
+.pending-term-definition {
+  background: rgba(150, 130, 255, 0.2);
+}
+
+.annotator-highlighted-annotation {
+  background-color: yellow !important;
+  border-radius: 0.2rem;
+}
+
+.annotator-highlighted-annotation-current {
+  background-color: orange !important;
+}

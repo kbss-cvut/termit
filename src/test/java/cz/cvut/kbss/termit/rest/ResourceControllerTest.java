@@ -469,6 +469,22 @@ class ResourceControllerTest extends BaseControllerTestRunner {
         verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.empty(), true, false));
     }
 
+    @Test
+    void getContentWithTermOccurrenceStylesPassesFlagToService() throws Exception {
+        final File file = generateFile();
+        when(identifierResolverMock.resolveIdentifier(any(), eq(FILE_NAME))).thenReturn(file.getUri());
+        when(resourceServiceMock.findRequired(file.getUri())).thenReturn(file);
+        final java.io.File content = createTemporaryHtmlFile();
+        when(resourceServiceMock.getContent(eq(file), any(ResourceRetrievalSpecification.class)))
+                .thenReturn(new TypeAwareFileSystemResource(content, MediaType.TEXT_HTML_VALUE));
+
+        mockMvc.perform(get(PATH + "/" + FILE_NAME + "/content")
+                        .queryParam("withTermOccurrenceStyles", Boolean.toString(true)))
+                .andExpect(status().isOk());
+
+        verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.empty(), false, true));
+    }
+
     private List<BackupFile> generateEmptyBackups() {
         final int backupsCount = 7;
         Instant timestamp = Utils.timestamp();
