@@ -149,13 +149,15 @@ public class ResourceController extends BaseController {
             @RequestParam(name = "at", required = false) Optional<String> at,
             @Parameter(description = "Whether to return the content without unconfirmed term occurrences.")
             @RequestParam(name = "withoutUnconfirmedOccurrences",
-                          required = false) boolean withoutUnconfirmedOccurrences) {
+                          required = false) boolean withoutUnconfirmedOccurrences,
+    @Parameter(description = "Whether to return the content with CSS styles highlighting term occurrences")
+    @RequestParam(name = "withAnnotationStyles", required = false) boolean withAnnotationStyles) {
         final Resource resource = getResource(localName, namespace);
         try {
             final Optional<Instant> timestamp = at.map(RestUtils::parseTimestamp);
             final TypeAwareResource content = resourceService.getContent(resource,
                     new ResourceRetrievalSpecification(timestamp,
-                            withoutUnconfirmedOccurrences));
+                            withoutUnconfirmedOccurrences, withAnnotationStyles));
             final ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                                                                      .contentLength(content.contentLength())
                                                                      .contentType(MediaType.parseMediaType(
@@ -223,7 +225,7 @@ public class ResourceController extends BaseController {
         } else {
             final String contentType = resourceService.getContent(r,
                                                               new ResourceRetrievalSpecification(Optional.empty(),
-                                                                      false))
+                                                                      false, false))
                                                       .getMediaType().orElse(null);
             return ResponseEntity.noContent().header(HttpHeaders.CONTENT_TYPE, contentType).build();
         }

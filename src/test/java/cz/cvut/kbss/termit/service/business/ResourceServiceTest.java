@@ -163,7 +163,7 @@ class ResourceServiceTest {
     @Test
     void getContentLoadsContentOfFileFromDocumentManager() {
         final File file = Generator.generateFileWithId("test.html");
-        sut.getContent(file, new ResourceRetrievalSpecification(Optional.empty(), false));
+        sut.getContent(file, new ResourceRetrievalSpecification(Optional.empty(), false, false));
         verify(documentManager).getAsResource(file);
     }
 
@@ -171,7 +171,7 @@ class ResourceServiceTest {
     void getContentThrowsUnsupportedAssetOperationWhenResourceIsNotFile() {
         final Resource resource = Generator.generateResourceWithId();
         assertThrows(UnsupportedAssetOperationException.class,
-                     () -> sut.getContent(resource, new ResourceRetrievalSpecification(Optional.empty(), false)));
+                     () -> sut.getContent(resource, new ResourceRetrievalSpecification(Optional.empty(), false, false)));
         verify(documentManager, never()).getAsResource(any());
     }
 
@@ -509,7 +509,7 @@ class ResourceServiceTest {
     void getContentAtTimestampLoadsContentOfFileAtTimestampFromDocumentManager() {
         final File file = Generator.generateFileWithId("test.hml");
         final Instant at = Utils.timestamp();
-        sut.getContent(file, new ResourceRetrievalSpecification(Optional.of(at), false));
+        sut.getContent(file, new ResourceRetrievalSpecification(Optional.of(at), false, false));
         verify(documentManager).getAsResource(file, at);
     }
 
@@ -524,7 +524,7 @@ class ResourceServiceTest {
         when(documentManager.getAsResource(file)).thenReturn(content);
 
         final TypeAwareResource result = sut.getContent(file,
-                                                        new ResourceRetrievalSpecification(Optional.empty(), true));
+                                                        new ResourceRetrievalSpecification(Optional.empty(), true, false));
         final org.jsoup.nodes.Document doc = Jsoup.parse(result.getInputStream(), StandardCharsets.UTF_8.name(), "");
         assertTrue(doc.select("span[score]").isEmpty());
     }

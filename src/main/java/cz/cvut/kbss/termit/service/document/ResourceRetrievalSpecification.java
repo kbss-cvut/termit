@@ -25,6 +25,7 @@ import java.util.Optional;
  *
  * @param at                            Timestamp indicating the version of the resource to retrieve
  * @param withoutUnconfirmedOccurrences Whether the content should not contain unconfirmed term occurrences
+ * @param withAnnotationStyles Whether to include CSS styles highlighting term occurrences. Useful for exporting file content with highlighted term occurrences
  */
-public record ResourceRetrievalSpecification(Optional<Instant> at, boolean withoutUnconfirmedOccurrences) {
+public record ResourceRetrievalSpecification(Optional<Instant> at, boolean withoutUnconfirmedOccurrences, boolean withAnnotationStyles) {
 }

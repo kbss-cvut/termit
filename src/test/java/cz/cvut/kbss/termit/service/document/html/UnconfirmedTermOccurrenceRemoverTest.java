@@ -40,8 +40,9 @@ class UnconfirmedTermOccurrenceRemoverTest {
         try (final InputStream is = Environment.loadFile("data/rdfa-simple.html")) {
             input = new TypeAwareByteArrayResource(is.readAllBytes(), MediaType.TEXT_HTML_VALUE, ".html");
         }
-        final TypeAwareResource result = new UnconfirmedTermOccurrenceRemover().removeUnconfirmedOccurrences(input);
-        final Document doc = Jsoup.parse(result.getInputStream(), StandardCharsets.UTF_8.name(), "");
+        final Document doc = Jsoup.parse(input.getInputStream(), StandardCharsets.UTF_8.name(), "");
+        new UnconfirmedTermOccurrenceRemover().process(doc);
+
         assertTrue(doc.select("span[score]").isEmpty());
     }
 
@@ -51,8 +52,9 @@ class UnconfirmedTermOccurrenceRemoverTest {
         try (final InputStream is = Environment.loadFile("data/rdfa-simple-no-score.html")) {
             input = new TypeAwareByteArrayResource(is.readAllBytes(), MediaType.TEXT_HTML_VALUE, ".html");
         }
-        final TypeAwareResource result = new UnconfirmedTermOccurrenceRemover().removeUnconfirmedOccurrences(input);
-        final Document doc = Jsoup.parse(result.getInputStream(), StandardCharsets.UTF_8.name(), "");
+        final Document doc = Jsoup.parse(input.getInputStream(), StandardCharsets.UTF_8.name(), "");
+        new UnconfirmedTermOccurrenceRemover().process(doc);
+
         assertFalse(
                 doc.select("span[resource='http://onto.fel.cvut.cz/ontologies/mpp/domains/uzemni-plan']").isEmpty());
     }
