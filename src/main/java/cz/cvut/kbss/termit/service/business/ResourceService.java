@@ -41,13 +41,16 @@ import cz.cvut.kbss.termit.service.document.ResourceRetrievalSpecification;
 import cz.cvut.kbss.termit.service.document.TextAnalysisService;
 import cz.cvut.kbss.termit.service.document.backup.BackupFile;
 import cz.cvut.kbss.termit.service.document.backup.DocumentBackupManager;
+import cz.cvut.kbss.termit.service.document.html.TermOccurrenceHighlightStylesAdder;
 import cz.cvut.kbss.termit.service.document.html.UnconfirmedTermOccurrenceRemover;
 import cz.cvut.kbss.termit.service.repository.ChangeRecordService;
 import cz.cvut.kbss.termit.service.repository.ResourceRepositoryService;
 import cz.cvut.kbss.termit.util.Configuration;
+import cz.cvut.kbss.termit.util.TypeAwareByteArrayResource;
 import cz.cvut.kbss.termit.util.TypeAwareResource;
 import cz.cvut.kbss.termit.util.throttle.Throttle;
 import jakarta.annotation.Nonnull;
+import org.jsoup.Jsoup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,9 +62,14 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStreamWriter;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -190,15 +198,40 @@ public class ResourceService
         TypeAwareResource result = retrievalSpecification.at()
                                                          .map(instant -> documentManager.getAsResource(file, instant))
                                                          .orElseGet(() -> documentManager.getAsResource(file));
-        if (retrievalSpecification.withoutUnconfirmedOccurrences()) {
-            result = new UnconfirmedTermOccurrenceRemover().removeUnconfirmedOccurrences(result);
-        }
-        return result;
+        return processContent(result, retrievalSpecification);
     }
 
     private void verifyFileOperationPossible(Resource resource, String operation) {
         if (!(resource instanceof File)) {
             throw new UnsupportedAssetOperationException(operation + " is not supported for resource " + resource);
+        }
+    }
+
+    private TypeAwareResource processContent(TypeAwareResource resource, ResourceRetrievalSpecification retrievalSpecification) {
+        if (!retrievalSpecification.withoutUnconfirmedOccurrences() && !retrievalSpecification.withAnnotationStyles()) {
+            return resource;
+        }
+        try {
+            final org.jsoup.nodes.Document doc = Jsoup.parse(resource.getInputStream(), StandardCharsets.UTF_8.name(),
+                                                             "");
+            doc.outputSettings().prettyPrint(false);
+            if (retrievalSpecification.withoutUnconfirmedOccurrences()) {
+                LOG.trace("Removing unconfirmed occurrences from file {}.", resource.getFilename());
+                new UnconfirmedTermOccurrenceRemover().process(doc);
+            }
+            if (retrievalSpecification.withAnnotationStyles()) {
+                LOG.trace("Adding term occurrence highlight styles to file {}.", resource.getFilename());
+                new TermOccurrenceHighlightStylesAdder().process(doc);
+            }
+            final ByteArrayOutputStream out = new ByteArrayOutputStream();
+            final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out));
+            writer.write(doc.toString()); // Write modified HTML to output stream
+            writer.close();
+            return new TypeAwareByteArrayResource(out.toByteArray(), resource.getMediaType().orElse(null),
+                                                  resource.getFileExtension().orElse(null));
+        } catch (IOException e) {
+            LOG.error("Unable to process resource content. Returning unprocessed version.", e);
+            return resource;
         }
     }
 

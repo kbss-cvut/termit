@@ -170,7 +170,7 @@ class ResourceControllerTest extends BaseControllerTestRunner {
         final String resultContent = mvcResult.getResponse().getContentAsString();
         assertEquals(HTML_CONTENT, resultContent);
         assertEquals(MediaType.TEXT_HTML_VALUE, mvcResult.getResponse().getHeader(HttpHeaders.CONTENT_TYPE));
-        verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.empty(), false));
+        verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.empty(), false, false));
     }
 
     private static java.io.File createTemporaryHtmlFile() throws Exception {
@@ -215,7 +215,7 @@ class ResourceControllerTest extends BaseControllerTestRunner {
         final File file = generateFile();
         when(identifierResolverMock.resolveIdentifier(RESOURCE_NAMESPACE, FILE_NAME)).thenReturn(file.getUri());
         when(resourceServiceMock.findRequired(file.getUri())).thenReturn(file);
-        final Set<String> vocabularies = IntStream.range(0, 3).mapToObj(i -> Generator.generateUri().toString())
+        final Set<String> vocabularies = IntStream.range(0, 3).mapToObj(_ -> Generator.generateUri().toString())
                                                   .collect(Collectors.toSet());
         mockMvc.perform(put(PATH + "/" + FILE_NAME + "/text-analysis").param(QueryParams.NAMESPACE, RESOURCE_NAMESPACE)
                                                                       .param("vocabulary",
@@ -433,7 +433,7 @@ class ResourceControllerTest extends BaseControllerTestRunner {
         final String resultContent = mvcResult.getResponse().getContentAsString();
         assertEquals(HTML_CONTENT, resultContent);
         assertEquals(MediaType.TEXT_HTML_VALUE, mvcResult.getResponse().getHeader(HttpHeaders.CONTENT_TYPE));
-        verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.of(at), false));
+        verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.of(at), false, false));
     }
 
     /**
@@ -466,7 +466,7 @@ class ResourceControllerTest extends BaseControllerTestRunner {
         final String resultContent = mvcResult.getResponse().getContentAsString();
         assertEquals(HTML_CONTENT, resultContent);
         assertEquals(MediaType.TEXT_HTML_VALUE, mvcResult.getResponse().getHeader(HttpHeaders.CONTENT_TYPE));
-        verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.empty(), true));
+        verify(resourceServiceMock).getContent(file, new ResourceRetrievalSpecification(Optional.empty(), true, false));
     }
 
     private List<BackupFile> generateEmptyBackups() {
@@ -524,6 +524,6 @@ class ResourceControllerTest extends BaseControllerTestRunner {
         });
 
         assertEquals(pageSize, result.size());
-        assertEquals(expectedDto,  result.get(0));
+        assertEquals(expectedDto,  result.getFirst());
     }
 }
